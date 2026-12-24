@@ -628,11 +628,120 @@ bool weather_screen(const FwSurface *s, bool enter, bool between = false){
     return true;
 }
 
+/* Home Assistant boards (HA.md): Energia, Jardim, Maquinas, YouTube.
+ * One board per break (and per idle slot), rotating, so the flights
+ * keep most of the wall. Drawn once; values refresh every 20 s. */
+int s_ha_next_board = 0;
+
+bool ha_any_ready(uint32_t now, fw_ha_snapshot_t *snap_out){
+    fw_ha_snapshot_t snap;
+    fw_ha_get_snapshot(&snap);
+    if (snap_out) *snap_out = snap;
+    for (int b = 0; b < FW_HA_BOARDS; ++b)
+        if (fw_ha_board_ready(&snap, b, now)) return true;
+    return false;
+}
+
+int ha_pick_board(const fw_ha_snapshot_t *snap, uint32_t now){
+    for (int k = 0; k < FW_HA_BOARDS; ++k) {
+        int b = (s_ha_next_board + k) % FW_HA_BOARDS;
+        if (fw_ha_board_ready(snap, b, now)) {
+            s_ha_next_board = b + 1;
+            return b;
+        }
+    }
+    return -1;
+}
+
+void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
+    static const char *titles[FW_HA_BOARDS] = {"ENERGIA", "JARDIM", "MAQUINAS", "YOUTUBE"};
+    FwRgb tcol = board == FW_HA_YOUTUBE ? FwRgb{255, 60, 60} : FwRgb{255, 200, 40};
+    draw_atomic(s, [&](const FwSurface *dst){
+        fw_clear(dst);
+        dst->fill(dst->ctx, 0, 0, Width, 12, FwRgb{24, 24, 32});
+        dst->fill(dst->ctx, 2, 2, 4, 8, tcol);
+        fw_text_draw(dst, 9, 2, titles[board], tcol, 1);
+        if (board == FW_HA_ENERGY && snap.water_valid) {
+            char wbuf[24];
+            std::snprintf(wbuf, sizeof wbuf, "%s:%s", snap.water_lbl, snap.water_temp);
+            int x = Width - 6 * (int)std::strlen(wbuf) - 2;
+            fw_text_draw(dst, x > 62 ? x : 62, 2, wbuf, FwRgb{100, 220, 255}, 1);
+        }
+        if (board == FW_HA_YOUTUBE) {
+            int w = 12 * (int)std::strlen(snap.yt_subs);
+            fw_text_draw(dst, (Width - w) / 2, 24, snap.yt_subs, FwRgb{255, 255, 255}, 2);
+            fw_text_draw(dst, (Width - 72) / 2, 46, "SUBSCRITORES", FwRgb{180, 180, 190}, 1);
+            return;
+        }
+        const fw_ha_item_t *items = board == FW_HA_ENERGY ? snap.energy
+                                  : board == FW_HA_GARDEN ? snap.weather : snap.machines;
+        for (int i = 0; i < 6; ++i) {
+            if (!items[i].label[0] && !items[i].valid) continue;
+            char line[24];
+            std::snprintf(line, sizeof line, "%s:%s",
+                          items[i].label[0] ? items[i].label : "-",
+                          items[i].valid ? items[i].value : "--");
+            line[10] = '\0';            /* a column is 10 glyphs */
+            FwRgb col = FwRgb{200, 240, 255};
+            if (board == FW_HA_ENERGY && items[i].valid && items[i].value[0] == '-')
+                col = FwRgb{80, 255, 120};              /* injecting into the grid */
+            else if (board == FW_HA_MACHINES && items[i].valid) {
+                if (!std::strcmp(items[i].value, "LAVAR") || !std::strcmp(items[i].value, "SECAR"))
+                    col = FwRgb{255, 200, 40};
+                else if (!std::strcmp(items[i].value, "PAUSA")) col = FwRgb{255, 140, 40};
+                else if (!std::strcmp(items[i].value, "PARADA")) col = FwRgb{140, 150, 160};
+                else if (!std::strcmp(items[i].value, "FIM")) col = FwRgb{80, 255, 120};
+            }
+            fw_text_draw(dst, i < 3 ? 2 : 66, 18 + (i % 3) * 15, line, col, 1);
+        }
+    });
+}
+
 /* No flights: the stored loading_template (TEXT "No flights...", CLOCK,
  * BLANK, ELLIPSIS); with CLOCK, the weather instead when there is some. */
+int s_idle_ha_board = -1;
+uint32_t s_idle_ha_until, s_idle_ha_drawn_ok;
+
 void live_empty(const FwSurface *s, bool enter){
     const char *t = s_live_display.loading;
     bool was_weather = s_wx_on;
+    /* Idle, an HA board takes a 6 s slot every 18 s (HA.md). */
+    {
+        uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+        fw_ha_snapshot_t snap;
+        if (!ha_any_ready(now, &snap)) {
+            s_idle_ha_board = -1;
+        } else if ((int32_t)(now - s_idle_ha_until) >= 0) {
+            if (s_idle_ha_board >= 0) {
+                s_idle_ha_board = -1;
+                s_idle_ha_until = now + 12000;
+                enter = true;           /* back to the clock/weather afresh */
+            } else {
+                int b = ha_pick_board(&snap, now);
+                if (b >= 0) {
+                    s_idle_ha_board = b;
+                    s_idle_ha_until = now + 6000;
+                    s_idle_ha_drawn_ok = snap.last_ok_ms;
+                    if (s_wxs) weather_release();
+                    ha_board_draw(s, b, snap);
+                    return;
+                }
+            }
+        }
+        if (s_idle_ha_board >= 0) {
+            if (!fw_ha_board_ready(&snap, s_idle_ha_board, now)) {
+                s_idle_ha_board = -1;
+                enter = true;
+            } else {
+                if (enter || snap.last_ok_ms != s_idle_ha_drawn_ok) {
+                    s_idle_ha_drawn_ok = snap.last_ok_ms;
+                    ha_board_draw(s, s_idle_ha_board, snap);
+                }
+                return;
+            }
+        }
+    }
+
     if (!std::strcmp(t, "CLOCK") && weather_screen(s, enter)) return;
     if (s_wxs) weather_release();
     if (was_weather) enter = true;                 /* back to the clock: draw it afresh */
@@ -683,49 +792,10 @@ void live_tracked_tick(const FwSurface *s){
  * 20 s), at a slot's end, a break shows the weather (when there is a fresh
  * report), then the clock (when it is set), each for a flight's time but at
  * least 6 s; the rotation then carries on with the flight that was due. */
-enum Break { BreakNone, BreakWeather, BreakClock, BreakHaEnergy, BreakHaWeather, BreakHaMachines, BreakYouTube };
+enum Break { BreakNone, BreakWeather, BreakClock, BreakHa };
+int s_break_board = -1;
 Break s_break = BreakNone;
 uint32_t s_break_at, s_break_last;
-
-static void ha_screen_draw(const FwSurface *s, Break b) {
-    fw_ha_snapshot_t snap;
-    fw_ha_get_snapshot(&snap);
-    s->fill(s->ctx, 0, 0, Width, Height, FwRgb{0, 0, 0});
-    const char *title = (b == BreakHaEnergy) ? "ENERGIA" :
-                        (b == BreakHaWeather) ? "JARDIM" :
-                        (b == BreakHaMachines) ? "MAQUINAS" : "YOUTUBE";
-    FwRgb tcol = (b == BreakYouTube) ? FwRgb{255, 60, 60} : FwRgb{255, 200, 40};
-    // Simple 8x8 icon badge on top-left
-    s->fill(s->ctx, 2, 2, 8, 8, tcol);
-    fw_text_draw(s, 14, 2, title, tcol, 1);
-    if (b == BreakHaEnergy && snap.water_valid) {
-        char wbuf[24];
-        snprintf(wbuf, sizeof(wbuf), "Agua:%sC", snap.water_temp);
-        fw_text_draw(s, 62, 2, wbuf, FwRgb{100, 220, 255}, 1);
-    }
-    if (b == BreakYouTube) {
-        char line[32];
-        snprintf(line, sizeof(line), "%s", snap.yt_valid ? snap.yt_subs : "--");
-        fw_text_draw(s, 8, 26, line, FwRgb{255, 255, 255}, 2);
-        return;
-    }
-    const fw_ha_item_t *items = (b == BreakHaEnergy) ? snap.energy :
-                                (b == BreakHaWeather) ? snap.weather : snap.machines;
-    for (int i = 0; i < 6; ++i) {
-        if (!items[i].label[0] && !items[i].valid) continue;
-        char line[24];
-        FwRgb col = FwRgb{200, 240, 255};
-        if (b == BreakHaEnergy && i == 2 && items[i].valid && items[i].value[0] == '-') {
-            snprintf(line, sizeof(line), "INJ:%s", items[i].value + 1);
-            col = FwRgb{80, 255, 120};
-        } else {
-            snprintf(line, sizeof(line), "%s:%s", items[i].label[0] ? items[i].label : "-", items[i].valid ? items[i].value : "--");
-        }
-        int x = (i < 3) ? 2 : 66;
-        int y = 16 + (i % 3) * 14;
-        fw_text_draw(s, x, y, line, col, 1);
-    }
-}
 
 uint32_t break_ms(){ return s_live_rotation.dwell_ms > 6000 ? s_live_rotation.dwell_ms : 6000; }
 
@@ -744,31 +814,17 @@ bool break_next(const FwSurface *s, Break after, uint32_t now){
         clock_enter(s);
         return true;
     }
-    fw_ha_snapshot_t snap;
-    fw_ha_get_snapshot(&snap);
-    if (after < BreakHaEnergy && snap.energy[0].valid) {
-        s_break = BreakHaEnergy;
-        s_break_at = now;
-        ha_screen_draw(s, s_break);
-        return true;
-    }
-    if (after < BreakHaWeather && snap.weather[0].valid) {
-        s_break = BreakHaWeather;
-        s_break_at = now;
-        ha_screen_draw(s, s_break);
-        return true;
-    }
-    if (after < BreakHaMachines && snap.machines[0].valid) {
-        s_break = BreakHaMachines;
-        s_break_at = now;
-        ha_screen_draw(s, s_break);
-        return true;
-    }
-    if (after < BreakYouTube && snap.yt_valid) {
-        s_break = BreakYouTube;
-        s_break_at = now;
-        ha_screen_draw(s, s_break);
-        return true;
+    if (after < BreakHa) {
+        fw_ha_snapshot_t snap;
+        fw_ha_get_snapshot(&snap);
+        int b = ha_pick_board(&snap, now);
+        if (b >= 0) {
+            s_break = BreakHa;
+            s_break_board = b;
+            s_break_at = now;
+            ha_board_draw(s, b, snap);
+            return true;
+        }
     }
     return false;
 }
@@ -779,7 +835,7 @@ bool break_tick(const FwSurface *s, uint32_t now){
     if (now - s_break_at < break_ms()) {
         if (s_break == BreakWeather) { if (weather_screen(s, false, true)) return true; }
         else if (s_break == BreakClock) { clock_refresh(s); return true; }
-        else { ha_screen_draw(s, s_break); return true; }
+        else return true;               /* the HA board was drawn on entry */
     }
     if (break_next(s, s_break, now)) return true;
     s_break = BreakNone;
@@ -812,7 +868,8 @@ void live_rotation_tick(const FwSurface *s){
         uint32_t cycle = (uint32_t)(slots > 0 ? slots : 1) * s_live_rotation.dwell_ms;
         if (cycle < 20000) cycle = 20000;
         if (!s_break_last) s_break_last = now;
-        if ((d->clock_in_rotation || d->weather_in_rotation) && show == FW_SHOW_FLIGHT &&
+        if ((d->clock_in_rotation || d->weather_in_rotation || ha_any_ready(now, nullptr)) &&
+            show == FW_SHOW_FLIGHT &&
             (int32_t)(now - s_break_last) >= (int32_t)cycle &&
             (redraw || slots < 2) && break_next(s, BreakNone, now)) {
             s_live_rotation.dirty = true;            /* drawn when the break ends */

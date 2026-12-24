@@ -796,71 +796,133 @@ static esp_err_t memory_get(httpd_req_t *req){
     return reply(req, "200 OK", body);
 }
 
-static esp_err_t ha_get(httpd_req_t *req) {
-    fw_ha_config_t cfg;
-    fw_ha_config_load(&cfg);
-    cJSON *root = cJSON_CreateObject();
-    cJSON_AddStringToObject(root, "ha_url", cfg.ha_url);
-    cJSON_AddStringToObject(root, "ha_token", cfg.ha_token);
-    cJSON_AddStringToObject(root, "yt_channel", cfg.yt_channel);
-    cJSON_AddStringToObject(root, "yt_key", cfg.yt_key);
-    cJSON_AddBoolToObject(root, "en_energy", cfg.en_energy);
-    cJSON_AddBoolToObject(root, "en_weather", cfg.en_weather);
-    cJSON_AddBoolToObject(root, "en_machines", cfg.en_machines);
-    cJSON_AddBoolToObject(root, "en_youtube", cfg.en_youtube);
-    const char *ek[] = {"e0","e1","e2"}, *wk[] = {"w0","w1","w2"}, *mk[] = {"m0","m1","m2"};
-    const char *elk[] = {"el0","el1","el2"}, *wlk[] = {"wl0","wl1","wl2"}, *mlk[] = {"ml0","ml1","ml2"};
-    for (int i = 0; i < 3; ++i) {
-        cJSON_AddStringToObject(root, ek[i], cfg.e_id[i]);
-        cJSON_AddStringToObject(root, elk[i], cfg.e_lbl[i]);
-        cJSON_AddStringToObject(root, wk[i], cfg.w_id[i]);
-        cJSON_AddStringToObject(root, wlk[i], cfg.w_lbl[i]);
-        cJSON_AddStringToObject(root, mk[i], cfg.m_id[i]);
-        cJSON_AddStringToObject(root, mlk[i], cfg.m_lbl[i]);
+/* Home Assistant boards (HA.md). Signed in like every settings route;
+ * the token and the YouTube key are never sent back, only whether they
+ * are set and their last four characters (as the FlightAware key). */
+static void ha_add_board(cJSON *root, const char *prefix, char ids[6][80],
+                         char lbls[6][12]){
+    for (int i = 0; i < 6; ++i) {
+        char key[8];
+        snprintf(key, sizeof key, "%s%d", prefix, i);
+        cJSON_AddStringToObject(root, key, ids[i]);
+        snprintf(key, sizeof key, "%sl%d", prefix, i);
+        cJSON_AddStringToObject(root, key, lbls[i]);
     }
-    char *txt = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_sendstr(req, txt ? txt : "{}");
-    free(txt);
-    return ESP_OK;
 }
 
-static esp_err_t ha_post(httpd_req_t *req) {
-    char buf[2048];
-    int len = req->content_len;
-    if (len <= 0 || len >= (int)sizeof(buf)) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad len"); return ESP_FAIL; }
-    int r = httpd_req_recv(req, buf, len);
-    if (r <= 0) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "recv"); return ESP_FAIL; }
-    buf[r] = '\0';
-    cJSON *root = cJSON_Parse(buf);
-    if (!root) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "json"); return ESP_FAIL; }
-    fw_ha_config_t cfg;
-    fw_ha_config_load(&cfg);
-    cJSON *v;
-    if ((v = cJSON_GetObjectItem(root, "ha_url")) && cJSON_IsString(v)) snprintf(cfg.ha_url, sizeof(cfg.ha_url), "%s", v->valuestring);
-    if ((v = cJSON_GetObjectItem(root, "ha_token")) && cJSON_IsString(v)) snprintf(cfg.ha_token, sizeof(cfg.ha_token), "%s", v->valuestring);
-    if ((v = cJSON_GetObjectItem(root, "yt_channel")) && cJSON_IsString(v)) snprintf(cfg.yt_channel, sizeof(cfg.yt_channel), "%s", v->valuestring);
-    if ((v = cJSON_GetObjectItem(root, "yt_key")) && cJSON_IsString(v)) snprintf(cfg.yt_key, sizeof(cfg.yt_key), "%s", v->valuestring);
-    if ((v = cJSON_GetObjectItem(root, "en_energy")) && cJSON_IsBool(v)) cfg.en_energy = cJSON_IsTrue(v);
-    if ((v = cJSON_GetObjectItem(root, "en_weather")) && cJSON_IsBool(v)) cfg.en_weather = cJSON_IsTrue(v);
-    if ((v = cJSON_GetObjectItem(root, "en_machines")) && cJSON_IsBool(v)) cfg.en_machines = cJSON_IsTrue(v);
-    if ((v = cJSON_GetObjectItem(root, "en_youtube")) && cJSON_IsBool(v)) cfg.en_youtube = cJSON_IsTrue(v);
-    const char *ek[] = {"e0","e1","e2"}, *wk[] = {"w0","w1","w2"}, *mk[] = {"m0","m1","m2"};
-    const char *elk[] = {"el0","el1","el2"}, *wlk[] = {"wl0","wl1","wl2"}, *mlk[] = {"ml0","ml1","ml2"};
-    for (int i = 0; i < 3; ++i) {
-        if ((v = cJSON_GetObjectItem(root, ek[i])) && cJSON_IsString(v)) snprintf(cfg.e_id[i], sizeof(cfg.e_id[i]), "%s", v->valuestring);
-        if ((v = cJSON_GetObjectItem(root, elk[i])) && cJSON_IsString(v)) snprintf(cfg.e_lbl[i], sizeof(cfg.e_lbl[i]), "%s", v->valuestring);
-        if ((v = cJSON_GetObjectItem(root, wk[i])) && cJSON_IsString(v)) snprintf(cfg.w_id[i], sizeof(cfg.w_id[i]), "%s", v->valuestring);
-        if ((v = cJSON_GetObjectItem(root, wlk[i])) && cJSON_IsString(v)) snprintf(cfg.w_lbl[i], sizeof(cfg.w_lbl[i]), "%s", v->valuestring);
-        if ((v = cJSON_GetObjectItem(root, mk[i])) && cJSON_IsString(v)) snprintf(cfg.m_id[i], sizeof(cfg.m_id[i]), "%s", v->valuestring);
-        if ((v = cJSON_GetObjectItem(root, mlk[i])) && cJSON_IsString(v)) snprintf(cfg.m_lbl[i], sizeof(cfg.m_lbl[i]), "%s", v->valuestring);
-    }
+static esp_err_t ha_get(httpd_req_t *req){
+    fw_ha_config_t *cfg;
+    cJSON *root;
+    char *txt;
+    esp_err_t e;
+    if (!gate(req)) return ESP_OK;
+    cfg = malloc(sizeof *cfg);
+    if (!cfg) return error(req, "500 Internal Server Error", "out of memory");
+    fw_ha_config_load(cfg);
+    root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "ha_url", cfg->ha_url);
+    cJSON_AddBoolToObject(root, "ha_token_set", cfg->ha_token[0] != '\0');
+    cJSON_AddStringToObject(root, "ha_token_end",
+                            strlen(cfg->ha_token) >= 4 ? cfg->ha_token + strlen(cfg->ha_token) - 4 : "");
+    cJSON_AddStringToObject(root, "yt_channel", cfg->yt_channel);
+    cJSON_AddBoolToObject(root, "yt_key_set", cfg->yt_key[0] != '\0');
+    cJSON_AddStringToObject(root, "yt_key_end",
+                            strlen(cfg->yt_key) >= 4 ? cfg->yt_key + strlen(cfg->yt_key) - 4 : "");
+    cJSON_AddBoolToObject(root, "en_energy", cfg->en_energy);
+    cJSON_AddBoolToObject(root, "en_weather", cfg->en_weather);
+    cJSON_AddBoolToObject(root, "en_machines", cfg->en_machines);
+    cJSON_AddBoolToObject(root, "en_youtube", cfg->en_youtube);
+    cJSON_AddStringToObject(root, "water_id", cfg->water_id);
+    cJSON_AddStringToObject(root, "water_lbl", cfg->water_lbl);
+    ha_add_board(root, "e", cfg->e_id, cfg->e_lbl);
+    ha_add_board(root, "w", cfg->w_id, cfg->w_lbl);
+    ha_add_board(root, "m", cfg->m_id, cfg->m_lbl);
+    memset(cfg, 0, sizeof *cfg);
+    free(cfg);
+    txt = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    bool ok = fw_ha_config_save(&cfg);
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false}");
-    return ESP_OK;
+    e = reply(req, "200 OK", txt ? txt : "{}");
+    free(txt);
+    return e;
+}
+
+/* Copies a string field when present; false (nothing saved) when it
+ * does not fit, instead of truncating a token into a wrong one. An
+ * empty secret field keeps the saved secret; null clears it. */
+static bool ha_field(cJSON *root, const char *key, char *dst, size_t cap, bool secret){
+    cJSON *v = cJSON_GetObjectItem(root, key);
+    if (!v) return true;
+    if (secret && cJSON_IsNull(v)) { dst[0] = '\0'; return true; }
+    if (!cJSON_IsString(v)) return false;
+    if (secret && !v->valuestring[0]) return true;
+    if (strlen(v->valuestring) >= cap) return false;
+    snprintf(dst, cap, "%s", v->valuestring);
+    return true;
+}
+
+static bool ha_board_field(cJSON *root, const char *prefix, char ids[6][80],
+                           char lbls[6][12]){
+    for (int i = 0; i < 6; ++i) {
+        char key[8];
+        snprintf(key, sizeof key, "%s%d", prefix, i);
+        if (!ha_field(root, key, ids[i], sizeof ids[i], false)) return false;
+        snprintf(key, sizeof key, "%sl%d", prefix, i);
+        if (!ha_field(root, key, lbls[i], sizeof lbls[i], false)) return false;
+    }
+    return true;
+}
+
+static esp_err_t ha_post(httpd_req_t *req){
+    char *b;
+    cJSON *root, *v;
+    fw_ha_config_t *cfg;
+    bool ok;
+    if (!gate(req)) return ESP_OK;
+    if (!(b = body(req))) return ESP_OK;
+    root = cJSON_Parse(b);
+    memset(b, 0, strlen(b));
+    free(b);
+    if (!cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return error(req, "400 Bad Request", "send a JSON object");
+    }
+    cfg = malloc(sizeof *cfg);
+    if (!cfg) {
+        cJSON_Delete(root);
+        return error(req, "500 Internal Server Error", "out of memory");
+    }
+    fw_ha_config_load(cfg);
+    ok = ha_field(root, "ha_url", cfg->ha_url, sizeof cfg->ha_url, false) &&
+         ha_field(root, "ha_token", cfg->ha_token, sizeof cfg->ha_token, true) &&
+         ha_field(root, "yt_channel", cfg->yt_channel, sizeof cfg->yt_channel, false) &&
+         ha_field(root, "yt_key", cfg->yt_key, sizeof cfg->yt_key, true) &&
+         ha_field(root, "water_id", cfg->water_id, sizeof cfg->water_id, false) &&
+         ha_field(root, "water_lbl", cfg->water_lbl, sizeof cfg->water_lbl, false) &&
+         ha_board_field(root, "e", cfg->e_id, cfg->e_lbl) &&
+         ha_board_field(root, "w", cfg->w_id, cfg->w_lbl) &&
+         ha_board_field(root, "m", cfg->m_id, cfg->m_lbl);
+    if (ok && cfg->ha_url[0] && strncmp(cfg->ha_url, "http://", 7) &&
+        strncmp(cfg->ha_url, "https://", 8))
+        ok = false;
+    if ((v = cJSON_GetObjectItem(root, "en_energy")) && cJSON_IsBool(v)) cfg->en_energy = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(root, "en_weather")) && cJSON_IsBool(v)) cfg->en_weather = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(root, "en_machines")) && cJSON_IsBool(v)) cfg->en_machines = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(root, "en_youtube")) && cJSON_IsBool(v)) cfg->en_youtube = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(root, "ha_token")) && cJSON_IsString(v))
+        memset(v->valuestring, 0, strlen(v->valuestring));
+    if ((v = cJSON_GetObjectItem(root, "yt_key")) && cJSON_IsString(v))
+        memset(v->valuestring, 0, strlen(v->valuestring));
+    cJSON_Delete(root);
+    if (!ok) {
+        memset(cfg, 0, sizeof *cfg);
+        free(cfg);
+        return error(req, "400 Bad Request", "a value is too long, or the HA URL is not http(s)");
+    }
+    ok = fw_ha_config_save(cfg);
+    memset(cfg, 0, sizeof *cfg);
+    free(cfg);
+    if (!ok) return error(req, "500 Internal Server Error", "not saved");
+    return reply(req, "200 OK", "{\"ok\":true}");
 }
 
 void fw_dashboard_api_register(httpd_handle_t h){

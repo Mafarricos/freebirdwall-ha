@@ -166,6 +166,10 @@ TESTS = {
         'sources': [HERE / 'test_guard.c'],
         'includes': [FIRMWARE / 'main'],
     },
+    'test_ha_format': {
+        'sources': [HERE / 'test_ha_format.c'],
+        'includes': [FIRMWARE / 'main'],
+    },
     'test_net_watch': {
         'sources': [HERE / 'test_net_watch.c'],
         'includes': [FIRMWARE / 'main'],

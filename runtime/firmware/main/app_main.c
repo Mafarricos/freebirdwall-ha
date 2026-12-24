@@ -166,7 +166,6 @@ void app_main(void){
     }else{
         /* RF is running from here on: the hardware RNG is a true entropy source. */
         fw_esp_entropy_ready(true);
-        fw_ha_client_start();
         /* The owner's update service (UPDATES.md): new builds over Wi-Fi,
          * keeping a keepable build, switching back to stock. */
         if(!fw_owner_update_start(display_ok))fw_mem_report("update_service_failed",NULL);
@@ -204,6 +203,7 @@ void app_main(void){
             fw_sync_store_init();   /* owned Sync schedule (SYNC.md) */
             fw_stats_init();    /* flight stats in memory (ANALYTICS.md) */
             fw_feed_start();    /* live flights from the vendor feed (FEED.md) */
+            fw_ha_client_start();   /* Home Assistant boards (HA.md); online only, never in safe mode */
             if(!sync_clock()){
                 fw_mem_report("clock_unsynced",NULL);
             }else{

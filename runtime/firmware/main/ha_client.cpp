@@ -1,171 +1,335 @@
+/* Home Assistant boards + YouTube counter (HA.md).
+ *
+ * One task polls HA every 20 s: a single /api/template request renders
+ * every entity's state and unit, with a per-entity /api/states fallback
+ * when the template request fails. Values are formatted for the panel
+ * here (ha_format.h); display.cpp only draws the snapshot. A failed
+ * cycle keeps the last values (board_ready() stops showing them after
+ * five minutes), an entity HA calls unavailable is cleared at once.
+ * Secrets are never logged. */
 #include "ha_client.h"
 #include "ha_config.h"
-#include "owned_settings.h"
+#include "ha_format.h"
 #include "cJSON.h"
+#include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 
 static const char *TAG = "ha_client";
 static SemaphoreHandle_t s_lock = NULL;
 static fw_ha_snapshot_t s_snap;
+static bool s_started = false;
 
-static void fetch_ha_entity(const char *base_url, const char *token, const char *entity_id,
-                            const char *label, fw_ha_item_t *out) {
-    if (!base_url || !base_url[0] || !entity_id || !entity_id[0]) {
-        out->valid = false;
-        return;
-    }
-    snprintf(out->label, sizeof(out->label), "%s", label ? label : "");
+static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
-    char url[256];
-    snprintf(url, sizeof(url), "%s/api/states/%s", base_url, entity_id);
+/* ------------------------------------------------------------ HTTP */
+
+struct HttpBody {
+    char *buf;                  /* heap, NUL-terminated */
+    size_t len, cap;
+    bool overflow;
+};
+
+static esp_err_t http_event(esp_http_client_event_t *evt) {
+    if (evt->event_id != HTTP_EVENT_ON_DATA || !evt->data_len) return ESP_OK;
+    HttpBody *b = (HttpBody *)evt->user_data;
+    if (b->len + (size_t)evt->data_len >= b->cap) { b->overflow = true; return ESP_OK; }
+    memcpy(b->buf + b->len, evt->data, (size_t)evt->data_len);
+    b->len += (size_t)evt->data_len;
+    b->buf[b->len] = '\0';
+    return ESP_OK;
+}
+
+/* GET (post_body NULL) or POST JSON. Returns the status code, or -1;
+ * *body_out is malloc'd (caller frees) when the answer fit. Chunked
+ * answers and long attribute lists are fine: the body is collected by
+ * event, not sized from Content-Length. */
+static int http_request(const char *url, const char *bearer, const char *api_key,
+                        const char *post_body, char **body_out) {
+    *body_out = NULL;
+    HttpBody body = {};
+    body.cap = 16384;
+    body.buf = (char *)malloc(body.cap);
+    if (!body.buf) return -1;
+    body.buf[0] = '\0';
 
     esp_http_client_config_t cfg = {};
     cfg.url = url;
     cfg.timeout_ms = 5000;
-
+    cfg.event_handler = http_event;
+    cfg.user_data = &body;
+    cfg.crt_bundle_attach = esp_crt_bundle_attach;   /* verify HTTPS (YouTube) */
+    if (post_body) cfg.method = HTTP_METHOD_POST;
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
-    if (!client) return;
-
-    if (token && token[0]) {
-        char auth[320];
-        snprintf(auth, sizeof(auth), "Bearer %s", token);
+    if (!client) { free(body.buf); return -1; }
+    if (bearer && bearer[0]) {
+        char auth[280];
+        snprintf(auth, sizeof auth, "Bearer %s", bearer);
         esp_http_client_set_header(client, "Authorization", auth);
+        memset(auth, 0, sizeof auth);
     }
-
-    if (esp_http_client_open(client, 0) == ESP_OK) {
-        int content_len = esp_http_client_fetch_headers(client);
-        int status = esp_http_client_get_status_code(client);
-        if (status == 200 && content_len >= 0 && content_len < 8192) {
-            char buf[2048];
-            int total = 0, r = 0;
-            while (total < (int)sizeof(buf) - 1 &&
-                   (r = esp_http_client_read(client, buf + total, sizeof(buf) - 1 - total)) > 0) {
-                total += r;
-            }
-            buf[total] = '\0';
-            cJSON *root = cJSON_Parse(buf);
-            if (root) {
-                cJSON *st = cJSON_GetObjectItem(root, "state");
-                cJSON *attrs = cJSON_GetObjectItem(root, "attributes");
-                cJSON *unit = attrs ? cJSON_GetObjectItem(attrs, "unit_of_measurement") : NULL;
-                if (cJSON_IsString(st) && st->valuestring) {
-                    if (cJSON_IsString(unit) && unit->valuestring && unit->valuestring[0]) {
-                        snprintf(out->value, sizeof(out->value), "%s%s", st->valuestring, unit->valuestring);
-                    } else {
-                        snprintf(out->value, sizeof(out->value), "%s", st->valuestring);
-                    }
-                    out->valid = true;
-                }
-                cJSON_Delete(root);
-            }
-        }
-        esp_http_client_close(client);
+    if (api_key && api_key[0]) esp_http_client_set_header(client, "X-goog-api-key", api_key);
+    if (post_body) {
+        esp_http_client_set_header(client, "Content-Type", "application/json");
+        esp_http_client_set_post_field(client, post_body, (int)strlen(post_body));
     }
+    esp_err_t err = esp_http_client_perform(client);
+    int status = err == ESP_OK ? esp_http_client_get_status_code(client) : -1;
     esp_http_client_cleanup(client);
+    if (status != 200 || body.overflow) {
+        if (body.overflow) ESP_LOGW(TAG, "answer too large, dropped");
+        free(body.buf);
+        return status;
+    }
+    *body_out = body.buf;
+    return status;
 }
 
-static void fetch_youtube_subs(const char *channel_id, const char *api_key, char *out, size_t out_sz, bool *valid) {
-    *valid = false;
-    if (!channel_id || !channel_id[0] || !api_key || !api_key[0]) return;
-    char url[320];
-    snprintf(url, sizeof(url),
-             "https://www.googleapis.com/youtube/v3/channels?part=statistics&id=%s&key=%s",
-             channel_id, api_key);
+/* ------------------------------------------------------------ entities */
 
-    esp_http_client_config_t cfg = {};
-    cfg.url = url;
-    cfg.timeout_ms = 6000;
-    esp_http_client_handle_t client = esp_http_client_init(&cfg);
-    if (!client) return;
+enum Fetch { FETCH_OK, FETCH_UNAVAILABLE, FETCH_ERROR };
 
-    if (esp_http_client_open(client, 0) == ESP_OK) {
-        esp_http_client_fetch_headers(client);
-        if (esp_http_client_get_status_code(client) == 200) {
-            char buf[2048];
-            int total = 0, r = 0;
-            while (total < (int)sizeof(buf) - 1 &&
-                   (r = esp_http_client_read(client, buf + total, sizeof(buf) - 1 - total)) > 0) {
-                total += r;
-            }
-            buf[total] = '\0';
-            cJSON *root = cJSON_Parse(buf);
-            if (root) {
-                cJSON *items = cJSON_GetObjectItem(root, "items");
-                cJSON *first = cJSON_IsArray(items) ? cJSON_GetArrayItem(items, 0) : NULL;
-                cJSON *stats = first ? cJSON_GetObjectItem(first, "statistics") : NULL;
-                cJSON *subs = stats ? cJSON_GetObjectItem(stats, "subscriberCount") : NULL;
-                if (cJSON_IsString(subs) && subs->valuestring) {
-                    snprintf(out, out_sz, "%s", subs->valuestring);
-                    *valid = true;
-                }
-                cJSON_Delete(root);
-            }
-        }
-        esp_http_client_close(client);
+struct Slot {
+    fw_ha_item_t *item;
+    const char *id;
+    const char *label;
+};
+
+/* Entity ids go into a Jinja template: only HA's own charset may pass. */
+static bool entity_id_ok(const char *id) {
+    if (!id || !id[0]) return false;
+    for (const char *p = id; *p; ++p) {
+        char c = *p;
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.'))
+            return false;
     }
-    esp_http_client_cleanup(client);
+    return strchr(id, '.') != NULL;
+}
+
+static Fetch apply_state(Slot *slot, const char *state, const char *unit) {
+    snprintf(slot->item->label, sizeof slot->item->label, "%s", slot->label);
+    char value[sizeof slot->item->value];
+    if (!fw_ha_format_value(state, unit, (int64_t)time(nullptr), value, sizeof value)) {
+        slot->item->valid = false;
+        slot->item->value[0] = '\0';
+        return FETCH_UNAVAILABLE;
+    }
+    snprintf(slot->item->value, sizeof slot->item->value, "%s", value);
+    slot->item->valid = true;
+    return FETCH_OK;
+}
+
+/* One template request for every slot. False when HA did not answer it
+ * usefully; the caller then falls back to per-entity requests. */
+static bool fetch_template(const fw_ha_config_t *cfg, Slot *slots, int count,
+                           int *answered, int *status_out) {
+    char *tmpl = (char *)malloc(256 + (size_t)count * 96);
+    if (!tmpl) return false;
+    int n = snprintf(tmpl, 256 + (size_t)count * 96, "{%% set ids=[");
+    for (int i = 0; i < count; ++i)
+        n += snprintf(tmpl + n, 256 + (size_t)count * 96 - (size_t)n, "%s'%s'",
+                      i ? "," : "", slots[i].id);
+    snprintf(tmpl + n, 256 + (size_t)count * 96 - (size_t)n,
+             "] %%}[{%% for id in ids %%}{\"s\":{{states(id)|tojson}},"
+             "\"u\":{{state_attr(id,'unit_of_measurement')|tojson}}}"
+             "{{',' if not loop.last}}{%% endfor %%}]");
+    cJSON *req = cJSON_CreateObject();
+    cJSON_AddStringToObject(req, "template", tmpl);
+    free(tmpl);
+    char *req_txt = cJSON_PrintUnformatted(req);
+    cJSON_Delete(req);
+    if (!req_txt) return false;
+
+    char url[160];
+    snprintf(url, sizeof url, "%s/api/template", cfg->ha_url);
+    char *body = NULL;
+    int status = http_request(url, cfg->ha_token, NULL, req_txt, &body);
+    free(req_txt);
+    *status_out = status;
+    if (!body) return false;
+    cJSON *root = cJSON_Parse(body);
+    free(body);
+    if (!cJSON_IsArray(root) || cJSON_GetArraySize(root) != count) {
+        cJSON_Delete(root);
+        return false;
+    }
+    for (int i = 0; i < count; ++i) {
+        cJSON *row = cJSON_GetArrayItem(root, i);
+        cJSON *st = row ? cJSON_GetObjectItem(row, "s") : NULL;
+        cJSON *un = row ? cJSON_GetObjectItem(row, "u") : NULL;
+        if (cJSON_IsString(st)) {
+            apply_state(&slots[i], st->valuestring,
+                        cJSON_IsString(un) ? un->valuestring : "");
+            (*answered)++;
+        }
+    }
+    cJSON_Delete(root);
+    return *answered > 0;
+}
+
+static void fetch_one(const fw_ha_config_t *cfg, Slot *slot, int *answered,
+                      int *status_out) {
+    char url[224];
+    snprintf(url, sizeof url, "%s/api/states/%s", cfg->ha_url, slot->id);
+    char *body = NULL;
+    int status = http_request(url, cfg->ha_token, NULL, NULL, &body);
+    *status_out = status;
+    if (!body) return;
+    cJSON *root = cJSON_Parse(body);
+    free(body);
+    if (!root) return;
+    cJSON *st = cJSON_GetObjectItem(root, "state");
+    cJSON *attrs = cJSON_GetObjectItem(root, "attributes");
+    cJSON *un = attrs ? cJSON_GetObjectItem(attrs, "unit_of_measurement") : NULL;
+    if (cJSON_IsString(st)) {
+        apply_state(slot, st->valuestring, cJSON_IsString(un) ? un->valuestring : "");
+        (*answered)++;
+    }
+    cJSON_Delete(root);
+}
+
+/* ------------------------------------------------------------ YouTube */
+
+static bool fetch_youtube(const fw_ha_config_t *cfg, fw_ha_snapshot_t *next) {
+    if (!cfg->yt_channel[0] || !cfg->yt_key[0]) return false;
+    char url[192];
+    /* The key travels in a header, not in the URL. */
+    snprintf(url, sizeof url,
+             "https://www.googleapis.com/youtube/v3/channels?part=statistics&id=%s",
+             cfg->yt_channel);
+    char *body = NULL;
+    int status = http_request(url, NULL, cfg->yt_key, NULL, &body);
+    if (!body) {
+        ESP_LOGW(TAG, "youtube fetch failed (status %d)", status);
+        return false;
+    }
+    bool ok = false;
+    cJSON *root = cJSON_Parse(body);
+    free(body);
+    if (root) {
+        cJSON *items = cJSON_GetObjectItem(root, "items");
+        cJSON *first = cJSON_IsArray(items) ? cJSON_GetArrayItem(items, 0) : NULL;
+        cJSON *stats = first ? cJSON_GetObjectItem(first, "statistics") : NULL;
+        cJSON *subs = stats ? cJSON_GetObjectItem(stats, "subscriberCount") : NULL;
+        if (cJSON_IsString(subs))
+            ok = fw_ha_format_subs(subs->valuestring, next->yt_subs, sizeof next->yt_subs);
+        cJSON_Delete(root);
+    }
+    if (ok) next->yt_valid = true;
+    return ok;
+}
+
+/* ------------------------------------------------------------ task */
+
+static void clear_board(fw_ha_item_t *items) {
+    for (int i = 0; i < 6; ++i) { items[i].valid = false; items[i].value[0] = '\0'; }
+}
+
+static bool any_valid(const fw_ha_item_t *items) {
+    for (int i = 0; i < 6; ++i) if (items[i].valid) return true;
+    return false;
 }
 
 static void ha_task(void *arg) {
     (void)arg;
+    /* The config and snapshot are kilobytes: heap, not task stack. */
+    fw_ha_config_t *cfg = (fw_ha_config_t *)malloc(sizeof *cfg);
+    fw_ha_snapshot_t *next = (fw_ha_snapshot_t *)malloc(sizeof *next);
+    if (!cfg || !next) {
+        ESP_LOGE(TAG, "no memory for the HA task");
+        free(cfg);
+        free(next);
+        vTaskDelete(NULL);
+        return;
+    }
+    int cycle = 0;
     for (;;) {
-        fw_ha_config_t cfg;
-        fw_ha_config_load(&cfg);
-        fw_ha_snapshot_t next = {};
-        if (cfg.en_energy) {
-            for (int i = 0; i < 6; ++i)
-                fetch_ha_entity(cfg.ha_url, cfg.ha_token, cfg.e_id[i], cfg.e_lbl[i], &next.energy[i]);
-            fw_ha_item_t wt = {};
-            fetch_ha_entity(cfg.ha_url, cfg.ha_token, "sensor.shellyplus1pm_a8032abe48d8_temperatura_2", "Agua", &wt);
-            if (wt.valid) {
-                float v = 0.0f;
-                if (sscanf(wt.value, "%f", &v) == 1) {
-                    snprintf(next.water_temp, sizeof(next.water_temp), "%.1f", v);
-                    next.water_valid = true;
-                }
-            }
+        fw_ha_config_load(cfg);
+        if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(100)) == pdTRUE) {
+            *next = s_snap;             /* keep last values on failure */
+            xSemaphoreGive(s_lock);
+        } else {
+            memset(next, 0, sizeof *next);
         }
-        if (cfg.en_weather) {
-            for (int i = 0; i < 6; ++i)
-                fetch_ha_entity(cfg.ha_url, cfg.ha_token, cfg.w_id[i], cfg.w_lbl[i], &next.weather[i]);
-        }
-        if (cfg.en_machines) {
+
+        Slot slots[19];
+        int count = 0;
+        fw_ha_item_t water = {};
+        struct { bool en; fw_ha_item_t *items; char (*ids)[80]; char (*lbls)[12]; } boards[3] = {
+            {cfg->en_energy, next->energy, cfg->e_id, cfg->e_lbl},
+            {cfg->en_weather, next->weather, cfg->w_id, cfg->w_lbl},
+            {cfg->en_machines, next->machines, cfg->m_id, cfg->m_lbl},
+        };
+        for (int b = 0; b < 3; ++b) {
+            if (!boards[b].en) { clear_board(boards[b].items); continue; }
             for (int i = 0; i < 6; ++i) {
-                fetch_ha_entity(cfg.ha_url, cfg.ha_token, cfg.m_id[i], cfg.m_lbl[i], &next.machines[i]);
-                if (i >= 3 && next.machines[i].valid) {
-                    int mins = -1;
-                    if (sscanf(next.machines[i].value, "%d", &mins) == 1) {
-                        if (mins <= 0) {
-                            snprintf(next.machines[i].value, sizeof(next.machines[i].value), "--");
-                        } else {
-                            snprintf(next.machines[i].value, sizeof(next.machines[i].value), "%dh%02d", mins / 60, mins % 60);
-                        }
-                    }
+                if (!entity_id_ok(boards[b].ids[i])) {
+                    boards[b].items[i].valid = false;
+                    continue;
                 }
+                slots[count++] = {&boards[b].items[i], boards[b].ids[i], boards[b].lbls[i]};
             }
         }
-        if (cfg.en_youtube) {
-            fetch_youtube_subs(cfg.yt_channel, cfg.yt_key, next.yt_subs, sizeof(next.yt_subs), &next.yt_valid);
+        bool want_water = cfg->en_energy && entity_id_ok(cfg->water_id);
+        if (want_water) slots[count++] = {&water, cfg->water_id, cfg->water_lbl};
+        else next->water_valid = false;
+
+        int answered = 0, status = 0;
+        if (count && cfg->ha_url[0] && cfg->ha_token[0]) {
+            if (!fetch_template(cfg, slots, count, &answered, &status)) {
+                answered = 0;
+                for (int i = 0; i < count; ++i) fetch_one(cfg, &slots[i], &answered, &status);
+            }
         }
-        next.last_ok_ms = (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+        if (count && answered < count)
+            ESP_LOGW(TAG, "HA answered %d/%d entities (last status %d)",
+                     answered, count, status);
+        if (answered > 0) next->last_ok_ms = now_ms();
+        if (want_water && water.valid) {
+            snprintf(next->water_temp, sizeof next->water_temp, "%s", water.value);
+            snprintf(next->water_lbl, sizeof next->water_lbl, "%s", cfg->water_lbl);
+            next->water_valid = true;
+        } else if (want_water && answered > 0) {
+            next->water_valid = false;  /* HA answered: the sensor is gone */
+        }
+
+        if (!cfg->en_youtube) {
+            next->yt_valid = false;
+        } else if (cycle % 45 == 0) {   /* every ~15 min: quota-friendly */
+            fetch_youtube(cfg, next);
+        }
+        next->board_valid[FW_HA_ENERGY] = cfg->en_energy && any_valid(next->energy);
+        next->board_valid[FW_HA_GARDEN] = cfg->en_weather && any_valid(next->weather);
+        next->board_valid[FW_HA_MACHINES] = cfg->en_machines && any_valid(next->machines);
+        next->board_valid[FW_HA_YOUTUBE] = cfg->en_youtube && next->yt_valid;
 
         if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(100)) == pdTRUE) {
-            s_snap = next;
+            s_snap = *next;
             xSemaphoreGive(s_lock);
         }
+        cycle++;
         vTaskDelay(pdMS_TO_TICKS(20000));
     }
 }
 
 void fw_ha_client_start(void) {
+    if (s_started) return;
     if (!s_lock) s_lock = xSemaphoreCreateMutex();
-    xTaskCreatePinnedToCore(ha_task, "ha_client", 6144, NULL, 2, NULL, 0);
+    if (!s_lock) { ESP_LOGE(TAG, "no mutex for the HA task"); return; }
+    /* 12 KiB: the TLS handshake (YouTube) is the hungry part. */
+    if (xTaskCreatePinnedToCore(ha_task, "ha_client", 12288, NULL, 2, NULL, 0) != pdPASS) {
+        ESP_LOGE(TAG, "HA task did not start");
+        return;
+    }
+    s_started = true;
     ESP_LOGI(TAG, "HA client started");
 }
 
@@ -177,4 +341,11 @@ void fw_ha_get_snapshot(fw_ha_snapshot_t *out) {
     } else {
         memset(out, 0, sizeof(*out));
     }
+}
+
+bool fw_ha_board_ready(const fw_ha_snapshot_t *snap, int board, uint32_t now) {
+    if (!snap || board < 0 || board >= FW_HA_BOARDS || !snap->board_valid[board])
+        return false;
+    if (board == FW_HA_YOUTUBE) return true;    /* a count does not go stale */
+    return snap->last_ok_ms && (int32_t)(now - snap->last_ok_ms) < 300000;
 }

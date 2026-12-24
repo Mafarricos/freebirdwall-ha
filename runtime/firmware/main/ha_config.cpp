@@ -46,6 +46,9 @@ static void set_defaults(fw_ha_config_t *c) {
     snprintf(c->m_id[5], sizeof(c->m_id[5]), "sensor.lavandaria_samsung_dryer_da_wm_tp1_21_common_completion_time");
     snprintf(c->m_lbl[5], sizeof(c->m_lbl[5]), "FIM");
 
+    snprintf(c->water_id, sizeof(c->water_id), "sensor.shellyplus1pm_a8032abe48d8_temperatura_2");
+    snprintf(c->water_lbl, sizeof(c->water_lbl), "Agua");
+
     c->en_energy = true;
     c->en_weather = true;
     c->en_machines = true;
@@ -57,13 +60,26 @@ void fw_ha_config_load(fw_ha_config_t *out) {
     set_defaults(out);
     nvs_handle_t h;
     if (nvs_open("ha_cfg", NVS_READONLY, &h) == ESP_OK) {
+        /* Read over the defaults: a blob from an older firmware is
+         * shorter and leaves the newer fields at their defaults; a
+         * longer one is refused whole (ESP_ERR_NVS_INVALID_LENGTH). */
         size_t sz = sizeof(*out);
-        fw_ha_config_t tmp;
-        if (nvs_get_blob(h, "cfg", &tmp, &sz) == ESP_OK && sz == sizeof(*out)) {
-            *out = tmp;
-        }
+        nvs_get_blob(h, "cfg", out, &sz);
         nvs_close(h);
     }
+    /* "http://host:8123/" would make every request path "//api/...". */
+    size_t n = strlen(out->ha_url);
+    while (n > 0 && out->ha_url[n - 1] == '/') out->ha_url[--n] = '\0';
+}
+
+bool fw_ha_config_erase(void) {
+    nvs_handle_t h;
+    if (nvs_open("ha_cfg", NVS_READWRITE, &h) != ESP_OK) return false;
+    esp_err_t err = nvs_erase_key(h, "cfg");
+    if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err == ESP_OK;
 }
 
 bool fw_ha_config_save(const fw_ha_config_t *cfg) {

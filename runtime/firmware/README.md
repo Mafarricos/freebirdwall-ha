@@ -20,6 +20,7 @@ log. For owners, start with the [beginner's guide](../../README.md).
 | [DASHBOARD.md](DASHBOARD.md) | The dashboard page |
 | [SYNC.md](SYNC.md) | Plus Sync as stock does it, and the owned Sync |
 | [CLOCK.md](CLOCK.md), [LOGOS.md](LOGOS.md), [GAMES.md](GAMES.md), [ANALYTICS.md](ANALYTICS.md) | Clock, logos and silhouettes, games, stats |
+| [HA.md](HA.md) | Home Assistant boards (Energia, Jardim, Máquinas) and the YouTube counter |
 | [WEATHER.md](WEATHER.md) | METAR weather when no flights are nearby (vendor 4.1/4.2, and the owned aviationweather.gov source) |
 | [SETUP.md](SETUP.md) | Setup mode, Wi-Fi join and reconnect rules |
 | [UPDATES.md](UPDATES.md) | Wi-Fi updates, switching firmware, the Wi-Fi log, the board check, safe mode |
@@ -35,7 +36,8 @@ log. For owners, start with the [beginner's guide](../../README.md).
   stock. Setup mode saves a new network as stock does (`wifi`, the driver
   config). The Wi-Fi driver otherwise runs with RAM-only storage.
 - **Factory reset** (dashboard, signed in, typed confirmation) erases only the
-  owner's data, key by key: all of `fw_owned`, stock's saved networks
+  owner's data, key by key: all of `fw_owned`, the Home Assistant
+  config and token (`ha_cfg`), stock's saved networks
   (`wifi`), the vendor settings copy (`usercfg`, downloaded again) and the
   driver's station config; then it restarts into setup mode
   ([SETUP.md](SETUP.md) "Factory reset").

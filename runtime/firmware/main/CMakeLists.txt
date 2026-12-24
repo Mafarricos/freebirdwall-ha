@@ -5,7 +5,7 @@ idf_component_register(
     INCLUDE_DIRS "."
     EMBED_FILES "icon.png" "icon.svg"
     PRIV_INCLUDE_DIRS "../../../shared"
-    PRIV_REQUIRES fw_weather fw_settings fw_analytics fw_community fw_feed fw_sync fw_wifi fw_games fw_tls hub75 fw_text fw_screens fw_clock fw_flight fw_logo fw_assets fw_airports nvs_flash efuse spi_flash esp_wifi esp_netif esp_event app_update esp_timer esp_http_server esp_https_server esp_http_client json lwip)
+    PRIV_REQUIRES fw_weather fw_settings fw_analytics fw_community fw_feed fw_sync fw_wifi fw_games fw_tls hub75 fw_text fw_screens fw_clock fw_flight fw_logo fw_assets fw_airports nvs_flash efuse spi_flash esp_wifi esp_netif esp_event app_update esp_timer esp_http_server esp_https_server esp_http_client mbedtls json lwip)
 
 # The pages go out gzip-compressed (Content-Encoding: gzip): a third of the
 # bytes, so a third of the time each phone's connection holds send buffers in
