@@ -26,6 +26,7 @@
 #include "fw_canvas.h"
 #include "fw_weather.h"
 #include "weather.h"
+#include "ha_client.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <cstddef>
@@ -682,9 +683,49 @@ void live_tracked_tick(const FwSurface *s){
  * 20 s), at a slot's end, a break shows the weather (when there is a fresh
  * report), then the clock (when it is set), each for a flight's time but at
  * least 6 s; the rotation then carries on with the flight that was due. */
-enum Break { BreakNone, BreakWeather, BreakClock };
+enum Break { BreakNone, BreakWeather, BreakClock, BreakHaEnergy, BreakHaWeather, BreakHaMachines, BreakYouTube };
 Break s_break = BreakNone;
 uint32_t s_break_at, s_break_last;
+
+static void ha_screen_draw(const FwSurface *s, Break b) {
+    fw_ha_snapshot_t snap;
+    fw_ha_get_snapshot(&snap);
+    s->fill(s->ctx, 0, 0, Width, Height, FwRgb{0, 0, 0});
+    const char *title = (b == BreakHaEnergy) ? "ENERGIA" :
+                        (b == BreakHaWeather) ? "JARDIM" :
+                        (b == BreakHaMachines) ? "MAQUINAS" : "YOUTUBE";
+    FwRgb tcol = (b == BreakYouTube) ? FwRgb{255, 60, 60} : FwRgb{255, 200, 40};
+    // Simple 8x8 icon badge on top-left
+    s->fill(s->ctx, 2, 2, 8, 8, tcol);
+    fw_text_draw(s, 14, 2, title, tcol, 1);
+    if (b == BreakHaEnergy && snap.water_valid) {
+        char wbuf[24];
+        snprintf(wbuf, sizeof(wbuf), "Agua:%sC", snap.water_temp);
+        fw_text_draw(s, 62, 2, wbuf, FwRgb{100, 220, 255}, 1);
+    }
+    if (b == BreakYouTube) {
+        char line[32];
+        snprintf(line, sizeof(line), "%s", snap.yt_valid ? snap.yt_subs : "--");
+        fw_text_draw(s, 8, 26, line, FwRgb{255, 255, 255}, 2);
+        return;
+    }
+    const fw_ha_item_t *items = (b == BreakHaEnergy) ? snap.energy :
+                                (b == BreakHaWeather) ? snap.weather : snap.machines;
+    for (int i = 0; i < 6; ++i) {
+        if (!items[i].label[0] && !items[i].valid) continue;
+        char line[24];
+        FwRgb col = FwRgb{200, 240, 255};
+        if (b == BreakHaEnergy && i == 2 && items[i].valid && items[i].value[0] == '-') {
+            snprintf(line, sizeof(line), "INJ:%s", items[i].value + 1);
+            col = FwRgb{80, 255, 120};
+        } else {
+            snprintf(line, sizeof(line), "%s:%s", items[i].label[0] ? items[i].label : "-", items[i].valid ? items[i].value : "--");
+        }
+        int x = (i < 3) ? 2 : 66;
+        int y = 16 + (i % 3) * 14;
+        fw_text_draw(s, x, y, line, col, 1);
+    }
+}
 
 uint32_t break_ms(){ return s_live_rotation.dwell_ms > 6000 ? s_live_rotation.dwell_ms : 6000; }
 
@@ -703,6 +744,32 @@ bool break_next(const FwSurface *s, Break after, uint32_t now){
         clock_enter(s);
         return true;
     }
+    fw_ha_snapshot_t snap;
+    fw_ha_get_snapshot(&snap);
+    if (after < BreakHaEnergy && snap.energy[0].valid) {
+        s_break = BreakHaEnergy;
+        s_break_at = now;
+        ha_screen_draw(s, s_break);
+        return true;
+    }
+    if (after < BreakHaWeather && snap.weather[0].valid) {
+        s_break = BreakHaWeather;
+        s_break_at = now;
+        ha_screen_draw(s, s_break);
+        return true;
+    }
+    if (after < BreakHaMachines && snap.machines[0].valid) {
+        s_break = BreakHaMachines;
+        s_break_at = now;
+        ha_screen_draw(s, s_break);
+        return true;
+    }
+    if (after < BreakYouTube && snap.yt_valid) {
+        s_break = BreakYouTube;
+        s_break_at = now;
+        ha_screen_draw(s, s_break);
+        return true;
+    }
     return false;
 }
 
@@ -710,7 +777,9 @@ bool break_next(const FwSurface *s, Break after, uint32_t now){
 bool break_tick(const FwSurface *s, uint32_t now){
     if (s_break == BreakNone) return false;
     if (now - s_break_at < break_ms()) {
-        if (s_break == BreakWeather ? weather_screen(s, false, true) : (clock_refresh(s), true)) return true;
+        if (s_break == BreakWeather) { if (weather_screen(s, false, true)) return true; }
+        else if (s_break == BreakClock) { clock_refresh(s); return true; }
+        else { ha_screen_draw(s, s_break); return true; }
     }
     if (break_next(s, s_break, now)) return true;
     s_break = BreakNone;

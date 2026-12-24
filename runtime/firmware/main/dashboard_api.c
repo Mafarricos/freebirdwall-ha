@@ -3,6 +3,7 @@
  * "Authorization: Bearer <key>" (the paired browser's key, or the device key
  * the desk uses). Never logs keys, codes or settings values. */
 #include "dashboard_api.h"
+#include "ha_config.h"
 #include <stdbool.h>
 #include "weather.h"
 #include "vendor_images.h"
@@ -795,6 +796,73 @@ static esp_err_t memory_get(httpd_req_t *req){
     return reply(req, "200 OK", body);
 }
 
+static esp_err_t ha_get(httpd_req_t *req) {
+    fw_ha_config_t cfg;
+    fw_ha_config_load(&cfg);
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "ha_url", cfg.ha_url);
+    cJSON_AddStringToObject(root, "ha_token", cfg.ha_token);
+    cJSON_AddStringToObject(root, "yt_channel", cfg.yt_channel);
+    cJSON_AddStringToObject(root, "yt_key", cfg.yt_key);
+    cJSON_AddBoolToObject(root, "en_energy", cfg.en_energy);
+    cJSON_AddBoolToObject(root, "en_weather", cfg.en_weather);
+    cJSON_AddBoolToObject(root, "en_machines", cfg.en_machines);
+    cJSON_AddBoolToObject(root, "en_youtube", cfg.en_youtube);
+    const char *ek[] = {"e0","e1","e2"}, *wk[] = {"w0","w1","w2"}, *mk[] = {"m0","m1","m2"};
+    const char *elk[] = {"el0","el1","el2"}, *wlk[] = {"wl0","wl1","wl2"}, *mlk[] = {"ml0","ml1","ml2"};
+    for (int i = 0; i < 3; ++i) {
+        cJSON_AddStringToObject(root, ek[i], cfg.e_id[i]);
+        cJSON_AddStringToObject(root, elk[i], cfg.e_lbl[i]);
+        cJSON_AddStringToObject(root, wk[i], cfg.w_id[i]);
+        cJSON_AddStringToObject(root, wlk[i], cfg.w_lbl[i]);
+        cJSON_AddStringToObject(root, mk[i], cfg.m_id[i]);
+        cJSON_AddStringToObject(root, mlk[i], cfg.m_lbl[i]);
+    }
+    char *txt = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, txt ? txt : "{}");
+    free(txt);
+    return ESP_OK;
+}
+
+static esp_err_t ha_post(httpd_req_t *req) {
+    char buf[2048];
+    int len = req->content_len;
+    if (len <= 0 || len >= (int)sizeof(buf)) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad len"); return ESP_FAIL; }
+    int r = httpd_req_recv(req, buf, len);
+    if (r <= 0) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "recv"); return ESP_FAIL; }
+    buf[r] = '\0';
+    cJSON *root = cJSON_Parse(buf);
+    if (!root) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "json"); return ESP_FAIL; }
+    fw_ha_config_t cfg;
+    fw_ha_config_load(&cfg);
+    cJSON *v;
+    if ((v = cJSON_GetObjectItem(root, "ha_url")) && cJSON_IsString(v)) snprintf(cfg.ha_url, sizeof(cfg.ha_url), "%s", v->valuestring);
+    if ((v = cJSON_GetObjectItem(root, "ha_token")) && cJSON_IsString(v)) snprintf(cfg.ha_token, sizeof(cfg.ha_token), "%s", v->valuestring);
+    if ((v = cJSON_GetObjectItem(root, "yt_channel")) && cJSON_IsString(v)) snprintf(cfg.yt_channel, sizeof(cfg.yt_channel), "%s", v->valuestring);
+    if ((v = cJSON_GetObjectItem(root, "yt_key")) && cJSON_IsString(v)) snprintf(cfg.yt_key, sizeof(cfg.yt_key), "%s", v->valuestring);
+    if ((v = cJSON_GetObjectItem(root, "en_energy")) && cJSON_IsBool(v)) cfg.en_energy = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(root, "en_weather")) && cJSON_IsBool(v)) cfg.en_weather = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(root, "en_machines")) && cJSON_IsBool(v)) cfg.en_machines = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(root, "en_youtube")) && cJSON_IsBool(v)) cfg.en_youtube = cJSON_IsTrue(v);
+    const char *ek[] = {"e0","e1","e2"}, *wk[] = {"w0","w1","w2"}, *mk[] = {"m0","m1","m2"};
+    const char *elk[] = {"el0","el1","el2"}, *wlk[] = {"wl0","wl1","wl2"}, *mlk[] = {"ml0","ml1","ml2"};
+    for (int i = 0; i < 3; ++i) {
+        if ((v = cJSON_GetObjectItem(root, ek[i])) && cJSON_IsString(v)) snprintf(cfg.e_id[i], sizeof(cfg.e_id[i]), "%s", v->valuestring);
+        if ((v = cJSON_GetObjectItem(root, elk[i])) && cJSON_IsString(v)) snprintf(cfg.e_lbl[i], sizeof(cfg.e_lbl[i]), "%s", v->valuestring);
+        if ((v = cJSON_GetObjectItem(root, wk[i])) && cJSON_IsString(v)) snprintf(cfg.w_id[i], sizeof(cfg.w_id[i]), "%s", v->valuestring);
+        if ((v = cJSON_GetObjectItem(root, wlk[i])) && cJSON_IsString(v)) snprintf(cfg.w_lbl[i], sizeof(cfg.w_lbl[i]), "%s", v->valuestring);
+        if ((v = cJSON_GetObjectItem(root, mk[i])) && cJSON_IsString(v)) snprintf(cfg.m_id[i], sizeof(cfg.m_id[i]), "%s", v->valuestring);
+        if ((v = cJSON_GetObjectItem(root, mlk[i])) && cJSON_IsString(v)) snprintf(cfg.m_lbl[i], sizeof(cfg.m_lbl[i]), "%s", v->valuestring);
+    }
+    cJSON_Delete(root);
+    bool ok = fw_ha_config_save(&cfg);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false}");
+    return ESP_OK;
+}
+
 void fw_dashboard_api_register(httpd_handle_t h){
     static const httpd_uri_t routes[] = {
         {.uri = "/api/session", .method = HTTP_GET, .handler = session_get},
@@ -825,6 +893,8 @@ void fw_dashboard_api_register(httpd_handle_t h){
         {.uri = "/api/logo", .method = HTTP_GET, .handler = logo_get},
         {.uri = "/api/weather", .method = HTTP_GET, .handler = weather_get},
         {.uri = "/api/memory", .method = HTTP_GET, .handler = memory_get},
+        {.uri = "/api/ha", .method = HTTP_GET, .handler = ha_get},
+        {.uri = "/api/ha", .method = HTTP_POST, .handler = ha_post},
     };
     for (size_t i = 0; i < sizeof routes / sizeof routes[0]; ++i) httpd_register_uri_handler(h, &routes[i]);
 }

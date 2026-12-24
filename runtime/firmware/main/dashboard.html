@@ -1747,5 +1747,46 @@ setInterval(statsLoad,60000);
 setInterval(function(){if(st.tab==='device'&&st.logLive)logLoad()},10000);
 })();
 </script>
+<section class="card" id="ha-card" style="margin:16px auto;max-width:720px;padding:16px;border:1px solid #333;border-radius:10px;background:#161b22;color:#e6edf3">
+  <h2 style="margin-top:0">Home Assistant &amp; YouTube</h2>
+  <div style="display:grid;gap:8px">
+    <label>HA URL <input id="ha_url" style="width:100%"></label>
+    <label>HA Token <input id="ha_token" type="password" style="width:100%"></label>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <label><input type="checkbox" id="en_energy"> Energia HA</label>
+      <label><input type="checkbox" id="en_weather"> Jardim (Ecowitt)</label>
+      <label><input type="checkbox" id="en_machines"> Máquinas</label>
+      <label><input type="checkbox" id="en_youtube"> YouTube</label>
+    </div>
+    <details><summary>Entidades &amp; YouTube</summary>
+      <div style="display:grid;gap:6px;margin-top:8px">
+        <label>Energia 1 (Rótulo / Entity) <input id="el0" size="5"> <input id="e0" style="width:75%"></label>
+        <label>Energia 2 (Rótulo / Entity) <input id="el1" size="5"> <input id="e1" style="width:75%"></label>
+        <label>Energia 3 (Rótulo / Entity) <input id="el2" size="5"> <input id="e2" style="width:75%"></label>
+        <label>Jardim 1 (Rótulo / Entity) <input id="wl0" size="5"> <input id="w0" style="width:75%"></label>
+        <label>Jardim 2 (Rótulo / Entity) <input id="wl1" size="5"> <input id="w1" style="width:75%"></label>
+        <label>Jardim 3 (Rótulo / Entity) <input id="wl2" size="5"> <input id="w2" style="width:75%"></label>
+        <label>Máq. 1 (Rótulo / Entity) <input id="ml0" size="5"> <input id="m0" style="width:75%"></label>
+        <label>Máq. 2 (Rótulo / Entity) <input id="ml1" size="5"> <input id="m1" style="width:75%"></label>
+        <label>Máq. 3 (Rótulo / Entity) <input id="ml2" size="5"> <input id="m2" style="width:75%"></label>
+        <label>YouTube Channel ID <input id="yt_channel" style="width:100%"></label>
+        <label>YouTube API Key <input id="yt_key" type="password" style="width:100%"></label>
+      </div>
+    </details>
+    <button onclick="saveHA()" style="padding:8px 14px;cursor:pointer">Guardar HA &amp; YouTube</button>
+    <span id="ha_msg" style="font-size:12px;color:#8b949e"></span>
+  </div>
+</section>
+<script>
+(async()=>{try{const r=await fetch('/api/ha');if(!r.ok)return;const d=await r.json();
+['ha_url','ha_token','yt_channel','yt_key','e0','e1','e2','el0','el1','el2','w0','w1','w2','wl0','wl1','wl2','m0','m1','m2','ml0','ml1','ml2'].forEach(k=>{if(document.getElementById(k))document.getElementById(k).value=d[k]||'';});
+['en_energy','en_weather','en_machines','en_youtube'].forEach(k=>{if(document.getElementById(k))document.getElementById(k).checked=!!d[k];});
+}catch(e){}})();
+async function saveHA(){const b={};
+['ha_url','ha_token','yt_channel','yt_key','e0','e1','e2','el0','el1','el2','w0','w1','w2','wl0','wl1','wl2','m0','m1','m2','ml0','ml1','ml2'].forEach(k=>b[k]=document.getElementById(k).value);
+['en_energy','en_weather','en_machines','en_youtube'].forEach(k=>b[k]=document.getElementById(k).checked);
+const r=await fetch('/api/ha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+document.getElementById('ha_msg').textContent=r.ok?'Guardado!':'Erro ao guardar';}
+</script>
 </body>
 </html>

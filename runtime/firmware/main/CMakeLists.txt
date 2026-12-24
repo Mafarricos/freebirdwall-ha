@@ -1,11 +1,11 @@
 idf_component_register(
-    SRCS "app_main.c" "memory_probe.c" "route_probe.cpp" "owner_descriptor.c" "display.cpp" "setup_server.c" "saved_networks.c" "factory_reset.c" "wifi_link.c" "games_server.c" "owned_settings.c" "owner_update.c" "feed.c" "aliases.c" "settings_store.c" "dashboard_api.c" "community.cpp" "big_buffer.c" "stats.c" "explore.cpp" "crash_guard.c" "wall_log.c" "board_check.c" "sync_store.c" "app_settings.cpp" "aero_key.c" "panic_note.c" "position_fix.cpp" "net_watch.c" "weather.cpp" "vendor_images.cpp" "web_update.cpp"
+    SRCS "app_main.c" "memory_probe.c" "route_probe.cpp" "owner_descriptor.c" "display.cpp" "setup_server.c" "saved_networks.c" "factory_reset.c" "wifi_link.c" "games_server.c" "owned_settings.c" "owner_update.c" "feed.c" "aliases.c" "settings_store.c" "dashboard_api.c" "community.cpp" "big_buffer.c" "stats.c" "explore.cpp" "crash_guard.c" "wall_log.c" "board_check.c" "sync_store.c" "app_settings.cpp" "aero_key.c" "panic_note.c" "position_fix.cpp" "net_watch.c" "weather.cpp" "vendor_images.cpp" "web_update.cpp" "ha_client.cpp" "ha_config.cpp"
          "../../../shared/owner_ota.c" "../../../shared/owner_sha256.c" "../../../shared/owner_pack.c" "../../../shared/owner_release.c"
          "../../../shared/owner_alias.c"
     INCLUDE_DIRS "."
     EMBED_FILES "icon.png" "icon.svg"
     PRIV_INCLUDE_DIRS "../../../shared"
-    PRIV_REQUIRES fw_weather fw_settings fw_analytics fw_community fw_feed fw_sync fw_wifi fw_games fw_tls hub75 fw_text fw_screens fw_clock fw_flight fw_logo fw_assets fw_airports nvs_flash efuse spi_flash esp_wifi esp_netif esp_event app_update esp_timer esp_http_server esp_https_server json lwip)
+    PRIV_REQUIRES fw_weather fw_settings fw_analytics fw_community fw_feed fw_sync fw_wifi fw_games fw_tls hub75 fw_text fw_screens fw_clock fw_flight fw_logo fw_assets fw_airports nvs_flash efuse spi_flash esp_wifi esp_netif esp_event app_update esp_timer esp_http_server esp_https_server esp_http_client json lwip)
 
 # The pages go out gzip-compressed (Content-Encoding: gzip): a third of the
 # bytes, so a third of the time each phone's connection holds send buffers in

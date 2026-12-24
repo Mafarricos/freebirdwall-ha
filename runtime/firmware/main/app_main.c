@@ -43,6 +43,7 @@
 #include "route_probe.h"
 #include "owner_descriptor.h"
 #include "display.h"
+#include "ha_client.h"
 #include "setup_server.h"
 #include "wifi_link.h"
 #include "games_server.h"
@@ -165,6 +166,7 @@ void app_main(void){
     }else{
         /* RF is running from here on: the hardware RNG is a true entropy source. */
         fw_esp_entropy_ready(true);
+        fw_ha_client_start();
         /* The owner's update service (UPDATES.md): new builds over Wi-Fi,
          * keeping a keepable build, switching back to stock. */
         if(!fw_owner_update_start(display_ok))fw_mem_report("update_service_failed",NULL);
