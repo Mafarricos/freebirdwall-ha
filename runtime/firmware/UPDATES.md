@@ -217,54 +217,49 @@ that every changed field fails.
 
 This fork does **not** take upstream updates: `main/web_update.cpp` points
 at `https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json`
-(this repository, served by GitHub Pages from `docs/`), `auto_update` is
-off by default, and `main/update_key.h` is an all-zero placeholder until
-the owner generates the fork's key -- every manifest fails verification
-until then (fail closed). The upstream signed manifest that used to sit in
-`docs/firmware/latest.json` was replaced by a placeholder note.
+(this repository, served by GitHub Pages from `docs/` on `main`),
+`auto_update` is off by default, and `main/update_key.h` holds this
+fork's own public signing key (`FW_UPDATE_KEY_CONFIGURED 1`, generated
+2026-12-26; the private half is kept offline by the owner and is never
+committed). The repository is public and Pages is enabled, so the URL
+above already answers in the same shape the upstream uses
+(`<owner>.github.io/<repo>/...`). The signed-OTA mechanism itself —
+manifest, ECDSA verification, A/B slots, rollback — is inherited from
+upstream FreeBirdWall by MrSco; this fork only changed its identity.
 
-To switch OTA on, in this order:
+What remains to switch OTA on, in this order:
 
-1. **Key (owner, once).** `py installer/tools/release_update.py newkey`
-   writes the private key to `keys/update-signing.pem` (git-ignored;
-   back it up offline, never commit it -- whoever has it can sign
-   firmware the wall installs) and rewrites `main/update_key.h` with the
-   public half (`FW_UPDATE_KEY_CONFIGURED 1`). Commit only the header.
-2. **Build + publish.** Build the keepable image (README), then
-   `py installer/tools/release_update.py publish` writes
+1. **Build + publish.** Build the keepable image (README; CI builds it
+   on every PR), then `py installer/tools/release_update.py publish`
+   signs the manifest with the fork's private key and writes
    `docs/firmware/latest.json` + `docs/firmware/freebirdwall-<sha12>.bin`
-   (and removes older images). Commit those. Publish *before* the manual
-   install below, so the wall never sees an older `built` than its own.
-   Mind the build machine's clock: `built` is the only "newer" test.
-3. **Make the repository public and enable Pages (owner, in GitHub).**
-   Repository **Settings > General > Danger Zone > Change visibility >
-   Public**, then **Settings > Pages > Build and deployment**: Source
-   **Deploy from a branch**, branch **main**, folder **/docs**, Save.
-   That is what creates the `mafarricos.github.io/freebirdwall-ha/` URL
-   in the same shape the upstream uses (`<owner>.github.io/<repo>/...`);
-   nothing in the code needs the URL "activated" beyond this. Wait for
-   the Pages deployment to finish (Actions tab / the URL answering).
-4. **Verify from outside** before trusting it:
+   (removing older images). Commit those to `main`. Publish *before*
+   the manual install below, so the wall never sees an older `built`
+   than its own. Mind the build machine's clock: `built` is the only
+   "newer" test. Only publish updates the owner has approved — whoever
+   holds the private key can sign firmware the wall installs.
+2. **Verify from outside** before trusting it:
    `curl -I https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json`
    (200, HTTPS) and a ranged request against the `.bin` path in the
    manifest: `curl -H "Range: bytes=0-1023" -o /dev/null -D - <bin-url>`
    must answer **206** with `Content-Range` (the wall downloads in
    128 KiB ranges and refuses anything else). GitHub Pages serves both.
-5. **First install is manual** (desk upload or USB installer): firmware
-   built before step 1 only trusts the placeholder/upstream key, so it
-   cannot take the first fork OTA -- the chicken-and-egg. Install the
-   step-2 image once by hand; from then on **Device > Firmware > Check
-   now** finds newer signed manifests, and turning `auto_update` on in
-   the dashboard makes it install them by itself.
-6. **Rollback.** A crash before the healthy-minute self-confirm rolls
+3. **First install is manual** (desk upload or USB installer): firmware
+   built before this fork's key existed only trusts the upstream key,
+   so it cannot take the first fork OTA -- the chicken-and-egg. Install
+   the step-1 image once by hand; from then on **Device > Firmware >
+   Check now** finds newer signed manifests, and turning `auto_update`
+   on in the dashboard makes it install them by itself.
+4. **Rollback.** A crash before the healthy-minute self-confirm rolls
    back automatically. A bad release that confirms cannot be undone by
    republishing the old binary (its `built` is older and is refused):
    rebuild the old code with a fresh timestamp and publish that, or use
    the desk/USB.
 
-Note: publishing makes the `.bin` (and the whole repo, once public)
+Note: publishing makes the `.bin` (and the whole repo, which is public)
 readable by anyone, including the personal HA defaults compiled in
-(`main/ha_config.cpp`). No token or device key is in the image.
+(`main/ha_config.cpp`) — accepted by the owner. No token or device key
+is in the image.
 
 ## Verification
 

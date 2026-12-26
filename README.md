@@ -1,5 +1,22 @@
 # FreeBirdWall
 
+> **This repository (`freebirdwall-ha`) is a fork of [FreeBirdWall](https://github.com/MrSco/freebirdwall) by [MrSco](https://github.com/MrSco)** — free firmware for the FlightWall mini LED panel. All credit for the original firmware, installer, dashboard, games, weather, analytics and the signed OTA mechanism goes to MrSco and the FreeBirdWall contributors; this fork only adds the Home Assistant / YouTube layer and its own update identity on top. The original project lives at <https://github.com/MrSco/freebirdwall> (website: <https://mrsco.github.io/freebirdwall/>) and remains MIT-licensed, as is this fork (see `LICENSE`).
+
+## What this fork adds
+
+- **Home Assistant boards** on the panel — **Energia**, **Jardim** and **Máquinas** (6 entities each), fed by polling Home Assistant, rotating between flights. See [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
+- **A YouTube subscriber counter** board, from the YouTube Data API.
+- **Dedicated Home Assistant and YouTube tabs** in the HTTP dashboard menu (alongside Display, Clock, Flights, …) to configure the HA URL/token, board entities and the YouTube channel/key.
+- **Its own signed OTA updates**, served from <https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json> (GitHub Pages, `main`/`docs`), signed with this fork's key — it does **not** take upstream updates, and `auto_update` is off by default. See [`runtime/firmware/UPDATES.md`](runtime/firmware/UPDATES.md) ("This fork's own OTA").
+- **Audit fixes (2026-12-26):** bounded HA/YouTube response sizes instead of a fixed 16 KiB buffer, JSON depth guard before parsing, NVS config sanitising, total request deadlines with backoff, per-board staleness, and number formatting that treats `nan`/`inf` as unavailable.
+- **CI on GitHub Actions** (`.github/workflows/ci.yml`): host tests plus a full ESP-IDF v4.4.7 keepable firmware build on every pull request and push to `main`.
+
+Status: the HA/YouTube boards compile and pass host tests and CI, but have **not yet been validated on a real panel**; the entity defaults in `main/ha_config.cpp` are one house's, not a product default. The first fork firmware install is manual (desk upload or USB); signed OTA takes over from there once a release is published.
+
+Everything below is the original FreeBirdWall documentation, kept as-is — note that its installer link installs the **upstream** firmware, not this fork.
+
+---
+
 <img src="docs/images/wall.jpg" alt="A FlightWall mini showing a JetBlue flight from Fort Lauderdale to Raleigh-Durham" width="640">
 
 [Website](https://mrsco.github.io/freebirdwall/) · [Install](#install-it) · [Dashboard](#using-the-dashboard) · [Weather & flight card](#weather-and-your-flight-card) · [Analytics](#analytics--stats) · [Games](#play-games-on-the-wall) · [Stats backup](#back-up-your-stats-optional) · [Going back](#going-back) · [Troubleshooting](#if-something-goes-wrong)

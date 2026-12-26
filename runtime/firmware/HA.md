@@ -3,9 +3,12 @@
 Four extra boards on the panel — **Energia**, **Jardim**, **Máquinas**
 (6 entities each, 2 columns × 3 rows) and a **YouTube** subscriber
 counter — fed from Home Assistant and the YouTube Data API. This is a
-personal addition on top of FreeBirdWall, kept in a private repo; the
-entity defaults in `main/ha_config.cpp` are one house's, not a product
-default.
+personal addition on top of [FreeBirdWall](https://github.com/MrSco/freebirdwall)
+by MrSco (see the README for credits); the entity defaults in
+`main/ha_config.cpp` are one house's, not a product default.
+
+Status: compiled, host-tested and built in CI, but **not yet validated
+on a real panel**.
 
 ## How they show
 
@@ -70,3 +73,5 @@ A dedicated HA user for the wall keeps the blast radius small.
   (UPDATES.md "This fork's own OTA").
 - No live preview of the HA boards in the dashboard; the panel is the
   preview.
+- Not yet proven on real hardware: heap/stack figures and the live
+  HA/YouTube integration still need a panel run.
