@@ -64,9 +64,19 @@ export function parsePartitions(bytes) {
   return out;
 }
 
+const EXPECTED_PARTITIONS_V2 = [
+  ...EXPECTED_PARTITIONS.slice(0, 4),
+  { label: 'factoryprov', type: 1, subtype: 0x40, offset: 0x590000, size: 0x1000 },
+  { label: 'spiffs', type: 1, subtype: 0x82, offset: 0x591000, size: 0x26f000 },
+];
+
+function tableMatches(parts, expected) {
+  return !!parts && parts.length === expected.length &&
+    expected.every((e, i) => ['label', 'type', 'subtype', 'offset', 'size'].every((k) => parts[i][k] === e[k]));
+}
+
 export function partitionsMatch(parts) {
-  return !!parts && parts.length === EXPECTED_PARTITIONS.length &&
-    EXPECTED_PARTITIONS.every((e, i) => ['label', 'type', 'subtype', 'offset', 'size'].every((k) => parts[i][k] === e[k]));
+  return tableMatches(parts, EXPECTED_PARTITIONS) || tableMatches(parts, EXPECTED_PARTITIONS_V2);
 }
 
 // The app description at the start of an application image (esp_app_desc_t,

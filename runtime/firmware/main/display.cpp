@@ -632,13 +632,13 @@ bool weather_screen(const FwSurface *s, bool enter, bool between = false){
  * One board per break (and per idle slot), rotating, so the flights
  * keep most of the wall. Drawn once; values refresh every 20 s. */
 int s_ha_next_board = 0;
+static fw_ha_snapshot_t s_ha_snap;
 
 bool ha_any_ready(uint32_t now, fw_ha_snapshot_t *snap_out){
-    fw_ha_snapshot_t snap;
-    fw_ha_get_snapshot(&snap);
-    if (snap_out) *snap_out = snap;
+    fw_ha_get_snapshot(&s_ha_snap);
+    if (snap_out) *snap_out = s_ha_snap;
     for (int b = 0; b < FW_HA_BOARDS; ++b)
-        if (fw_ha_board_ready(&snap, b, now)) return true;
+        if (fw_ha_board_ready(&s_ha_snap, b, now)) return true;
     return false;
 }
 
@@ -668,18 +668,22 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
     FwRgb tcol = board == FW_HA_YOUTUBE ? FwRgb{255, 60, 60} : FwRgb{255, 200, 40};
     draw_atomic(s, [&](const FwSurface *dst){
         fw_clear(dst);
-        dst->fill(dst->ctx, 0, 0, Width, 12, FwRgb{24, 24, 32});
-        dst->fill(dst->ctx, 2, 2, 4, 8, tcol);
-        fw_text_draw(dst, 9, 2, titles[board], tcol, 1);
-        /* The time always sits in the top-right corner of our boards, so it
-         * is in the same place whichever card is showing. "--:--" until SNTP
-         * has set the clock, rather than a made-up time. */
-        int minute = ha_clock_minute();
+        dst->fill(dst->ctx, 1, 1, 3, 7, tcol);
+        fw_text_draw(dst, 6, 1, titles[board], tcol, 1);
+        /* Top-right: Portuguese month, 2-digit year and HH:MM (e.g. "DEZ 26 18:11"). */
+        static const char *pt_mon[12] = {"JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"};
+        int minute = -1;
+        char cbuf[20];
+        FwTime ft;
+        if (clock_set() && fw_local_time((int64_t)std::time(nullptr), s_clock_config.zone, &ft)) {
+            minute = ft.hour * 60 + ft.min;
+            int m = (ft.mon >= 0 && ft.mon < 12) ? ft.mon : 0;
+            std::snprintf(cbuf, sizeof cbuf, "%s %02d %02d:%02d", pt_mon[m], ft.year % 100, ft.hour, ft.min);
+        } else {
+            std::snprintf(cbuf, sizeof cbuf, "--:--");
+        }
         s_ha_drawn_minute = minute;
-        char cbuf[16];
-        if (minute >= 0) std::snprintf(cbuf, sizeof cbuf, "%02d:%02d", minute / 60, minute % 60);
-        else std::snprintf(cbuf, sizeof cbuf, "--:--");
-        fw_text_draw(dst, Width - 2 - fw_text_width(cbuf, 1), 2, cbuf,
+        fw_text_draw(dst, Width - 1 - fw_text_width(cbuf, 1), 1, cbuf,
                      FwRgb{255, 255, 255}, 1);
         if (board == FW_HA_YOUTUBE) {
             int w = 12 * (int)std::strlen(snap.yt_subs);
@@ -689,32 +693,40 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
         }
         const fw_ha_item_t *items = board == FW_HA_ENERGY ? snap.energy
                                   : board == FW_HA_GARDEN ? snap.weather : snap.machines;
-        for (int i = 0; i < 6; ++i) {
-            if (!items[i].label[0] && !items[i].valid) continue;
-            char line[24];
-            std::snprintf(line, sizeof line, "%s:%s",
-                          items[i].label[0] ? items[i].label : "-",
-                          items[i].valid ? items[i].value : "--");
-            line[10] = '\0';            /* a column is 10 glyphs */
-            FwRgb col = FwRgb{200, 240, 255};
-            if (board == FW_HA_ENERGY && items[i].valid && items[i].value[0] == '-')
-                col = FwRgb{80, 255, 120};              /* injecting into the grid */
-            else if (board == FW_HA_MACHINES && items[i].valid) {
-                if (!std::strcmp(items[i].value, "LAVAR") || !std::strcmp(items[i].value, "SECAR"))
-                    col = FwRgb{255, 200, 40};
-                else if (!std::strcmp(items[i].value, "PAUSA")) col = FwRgb{255, 140, 40};
-                else if (!std::strcmp(items[i].value, "PARADA")) col = FwRgb{140, 150, 160};
-                else if (!std::strcmp(items[i].value, "FIM")) col = FwRgb{80, 255, 120};
+        for (int i = 0; i < 12; ++i) {
+            if (!items[i].label[0]) continue;
+            char lbl[12], val[20];
+            std::snprintf(lbl, sizeof lbl, "%s ", items[i].label);
+            std::snprintf(val, sizeof val, "%s", items[i].valid ? items[i].value : "--");
+            if (!std::strcmp(val, "0.0min") || !std::strcmp(val, "0min")) {
+                std::snprintf(val, sizeof val, "--");
+            } else if (!std::strcmp(items[i].label, "FOR") || !std::strcmp(items[i].label, "PLA")) {
+                if (!std::strcmp(val, "active") || !std::strcmp(val, "LAVAR") || !std::strcmp(val, "run") || !std::strcmp(val, "ON"))
+                    std::snprintf(val, sizeof val, "LIGADA");
+                else if (!std::strcmp(val, "inactive") || !std::strcmp(val, "idle") || !std::strcmp(val, "PARADA") || !std::strcmp(val, "OFF"))
+                    std::snprintf(val, sizeof val, "PARADA");
             }
-            fw_text_draw(dst, i < 3 ? 2 : 66, 18 + (i % 3) * 15, line, col, 1);
-        }
-        /* Water used to share the header's right side; the clock owns that
-         * corner now, so it takes the free strip under the item rows. */
-        if (board == FW_HA_ENERGY && snap.water_valid) {
-            char wbuf[36];
-            std::snprintf(wbuf, sizeof wbuf, "%s:%s", snap.water_lbl, snap.water_temp);
-            fw_text_draw_fit(dst, 2, 56, Width - 4, wbuf, FwRgb{100, 220, 255}, 1,
-                             FW_TEXT_CLIP, nullptr);
+            if (char *kmh = std::strstr(val, "km/h")) {
+                kmh[0] = 'k'; kmh[1] = '/'; kmh[2] = 'h'; kmh[3] = '\0';
+            }
+            if (char *kwh = std::strstr(val, "kWh")) {
+                if (std::strlen(val) > 6) { kwh[0] = 'k'; kwh[1] = '\0'; }
+            }
+            FwRgb lcol = FwRgb{200, 140, 40};           /* soft amber label */
+            FwRgb vcol = FwRgb{255, 255, 255};          /* bright white value */
+            if (board == FW_HA_ENERGY && items[i].valid && items[i].value[0] == '-')
+                vcol = FwRgb{80, 255, 120};             /* injecting into the grid */
+            else if (board == FW_HA_MACHINES && items[i].valid) {
+                if (!std::strcmp(val, "LAVAR") || !std::strcmp(val, "SECAR") || !std::strcmp(val, "LIGADA"))
+                    vcol = FwRgb{255, 200, 40};
+                else if (!std::strcmp(val, "PAUSA")) vcol = FwRgb{255, 140, 40};
+                else if (!std::strcmp(val, "PARADA")) vcol = FwRgb{140, 150, 160};
+                else if (!std::strcmp(val, "FIM")) vcol = FwRgb{80, 255, 120};
+            }
+            int x = i < 6 ? 2 : 66;
+            int y = 14 + (i % 6) * 10;
+            fw_text_draw(dst, x, y, lbl, lcol, 1);
+            fw_text_draw(dst, x + fw_text_width(lbl, 1), y, val, vcol, 1);
         }
     });
 }
@@ -727,38 +739,32 @@ uint32_t s_idle_ha_until, s_idle_ha_drawn_ok;
 void live_empty(const FwSurface *s, bool enter){
     const char *t = s_live_display.loading;
     bool was_weather = s_wx_on;
-    /* Idle, an HA board takes a 6 s slot every 18 s (HA.md). */
+    /* Idle: rotate through enabled HA boards using dwell_ms (no clock between each). */
     {
         uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
-        fw_ha_snapshot_t snap;
-        if (!ha_any_ready(now, &snap)) {
+        uint32_t dwell = s_live_rotation.dwell_ms >= 3000 ? s_live_rotation.dwell_ms : 10000;
+        if (!ha_any_ready(now, nullptr)) {
             s_idle_ha_board = -1;
         } else if ((int32_t)(now - s_idle_ha_until) >= 0) {
-            if (s_idle_ha_board >= 0) {
-                s_idle_ha_board = -1;
-                s_idle_ha_until = now + 12000;
-                enter = true;           /* back to the clock/weather afresh */
-            } else {
-                int b = ha_pick_board(&snap, now);
-                if (b >= 0) {
-                    s_idle_ha_board = b;
-                    s_idle_ha_until = now + 6000;
-                    s_idle_ha_drawn_ok = snap.last_ok_ms;
-                    if (s_wxs) weather_release();
-                    ha_board_draw(s, b, snap);
-                    return;
-                }
+            int b = ha_pick_board(&s_ha_snap, now);
+            if (b >= 0) {
+                s_idle_ha_board = b;
+                s_idle_ha_until = now + dwell;
+                s_idle_ha_drawn_ok = s_ha_snap.last_ok_ms;
+                if (s_wxs) weather_release();
+                ha_board_draw(s, b, s_ha_snap);
+                return;
             }
         }
         if (s_idle_ha_board >= 0) {
-            if (!fw_ha_board_ready(&snap, s_idle_ha_board, now)) {
+            if (!fw_ha_board_ready(&s_ha_snap, s_idle_ha_board, now)) {
                 s_idle_ha_board = -1;
                 enter = true;
             } else {
-                if (enter || snap.last_ok_ms != s_idle_ha_drawn_ok ||
+                if (enter || s_ha_snap.last_ok_ms != s_idle_ha_drawn_ok ||
                     ha_clock_minute() != s_ha_drawn_minute) {
-                    s_idle_ha_drawn_ok = snap.last_ok_ms;
-                    ha_board_draw(s, s_idle_ha_board, snap);
+                    s_idle_ha_drawn_ok = s_ha_snap.last_ok_ms;
+                    ha_board_draw(s, s_idle_ha_board, s_ha_snap);
                 }
                 return;
             }
@@ -838,14 +844,13 @@ bool break_next(const FwSurface *s, Break after, uint32_t now){
         return true;
     }
     if (after < BreakHa) {
-        fw_ha_snapshot_t snap;
-        fw_ha_get_snapshot(&snap);
-        int b = ha_pick_board(&snap, now);
+        fw_ha_get_snapshot(&s_ha_snap);
+        int b = ha_pick_board(&s_ha_snap, now);
         if (b >= 0) {
             s_break = BreakHa;
             s_break_board = b;
             s_break_at = now;
-            ha_board_draw(s, b, snap);
+            ha_board_draw(s, b, s_ha_snap);
             return true;
         }
     }
@@ -862,10 +867,9 @@ bool break_tick(const FwSurface *s, uint32_t now){
             /* HA board: drawn on entry; redraw only when the minute turns,
              * so the corner clock never shows a stale time. */
             if (ha_clock_minute() != s_ha_drawn_minute) {
-                fw_ha_snapshot_t snap;
-                fw_ha_get_snapshot(&snap);
-                if (fw_ha_board_ready(&snap, s_break_board, now))
-                    ha_board_draw(s, s_break_board, snap);
+                fw_ha_get_snapshot(&s_ha_snap);
+                if (fw_ha_board_ready(&s_ha_snap, s_break_board, now))
+                    ha_board_draw(s, s_break_board, s_ha_snap);
             }
             return true;
         }

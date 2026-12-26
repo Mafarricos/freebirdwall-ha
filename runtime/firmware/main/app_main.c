@@ -124,6 +124,9 @@ void app_main(void){
     const esp_timer_create_args_t deadline_args={.callback=pending_deadline,.name="fw_pending"};
 
     fw_log_init();      /* status lines also kept in RTC memory for GET /v1/log */
+    /* No immediate mark-valid: a pending image (signed OTA, desk or
+     * Update Wi-Fi tab) self-confirms once healthy (keepable builds)
+     * or the bootloader rolls back. */
     fw_panic_note_init();   /* the task watchdog's FWPANIC line says which CPU starved */
     report_identity();
     const bool safe=fw_crash_guard_boot();   /* crash loop: Wi-Fi and updates only */

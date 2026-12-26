@@ -244,13 +244,21 @@ What remains to switch OTA on, in this order:
    manifest: `curl -H "Range: bytes=0-1023" -o /dev/null -D - <bin-url>`
    must answer **206** with `Content-Range` (the wall downloads in
    128 KiB ranges and refuses anything else). GitHub Pages serves both.
-3. **First install is manual** (desk upload or USB installer): firmware
+3. **Manual Wi-Fi upload** (dashboard **Update Wi-Fi** tab, signed in
+   only): choose a `.bin`, it streams into the free slot
+   (`POST /api/ota`, pairing gate, size bounded by the slot,
+   `esp_ota_end` validates), boots pending and self-confirms once
+   healthy or rolls back. An image without the device key in its
+   descriptor (a public build) loses signed OTA and the desk until the
+   USB installer re-keys it.
+4. **First install is manual** (desk upload, USB installer, or the
+   Update Wi-Fi tab): firmware
    built before this fork's key existed only trusts the upstream key,
    so it cannot take the first fork OTA -- the chicken-and-egg. Install
    the step-1 image once by hand; from then on **Device > Firmware >
    Check now** finds newer signed manifests, and turning `auto_update`
    on in the dashboard makes it install them by itself.
-4. **Rollback.** A crash before the healthy-minute self-confirm rolls
+5. **Rollback.** A crash before the healthy-minute self-confirm rolls
    back automatically. A bad release that confirms cannot be undone by
    republishing the old binary (its `built` is older and is refused):
    rebuild the old code with a fresh timestamp and publish that, or use

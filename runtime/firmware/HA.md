@@ -1,7 +1,7 @@
 # Home Assistant boards and the YouTube counter
 
 Four extra boards on the panel — **Energia**, **Jardim**, **Máquinas**
-(6 entities each, 2 columns × 3 rows) and a **YouTube** subscriber
+(12 entities each, 2 columns × 6 rows; amber labels, white values) and a **YouTube** subscriber
 counter — fed from Home Assistant and the YouTube Data API. This is a
 personal addition on top of [FreeBirdWall](https://github.com/MrSco/freebirdwall)
 by MrSco (see the README for credits); the entity defaults in
@@ -16,8 +16,8 @@ on a real panel**.
   (when on), then **one** HA board, rotating Energia → Jardim →
   Máquinas → YouTube, each for a flight's time (at least 6 s). The
   flights keep most of the wall.
-- With no flights, an HA board takes a 6 s slot every 18 s, alternating
-  with the clock/weather/text the wall already showed.
+- With no flights, enabled HA boards rotate continuously, each for the
+  configured dwell (at least 3 s, default 10 s).
 - A board shows only when it is enabled, has at least one value, and
   HA answered *for that board* within the last five minutes (staleness
   is per board). A failed poll keeps the last values; an entity HA
@@ -32,13 +32,13 @@ is skipped for unreachable/auth/rate-limited answers). Answers are
 capped (4 KiB template/YouTube, 8 KiB single state), grown on demand,
 bounded by an 8 s total deadline, and depth-checked before `cJSON`
 parses them. One `POST /api/template`
-renders every entity's state and `unit_of_measurement` (19 entities,
-including the water temperature on the Energia title line); if that
+renders every entity's state and `unit_of_measurement` (up to 37 entities:
+12 per board plus the water temperature); if that
 request fails, it falls back to per-entity `GET /api/states/<id>`.
 Values are formatted for a 10-glyph column in `main/ha_format.h`
 (host-tested by `tests/test_ha_format.c`): `85%`, `1235W`, `-850W`
 (green, injecting), `12.3kWh`, machine states in Portuguese
-(`LAVAR`/`PAUSA`/`PARADA`), and Samsung `completion_time` timestamps
+(`LAVAR`/`PAUSA`/`PARADA`, oven/plate as `LIGADA`/`PARADA`), and Samsung `completion_time` timestamps
 counted down (`1h23`, `45m`, `FIM`) once the wall clock is synced.
 
 YouTube is polled every ~15 minutes by the clock (immediately when
@@ -56,7 +56,8 @@ entity, and the YouTube channel.
 and never returns the HA token or the YouTube key — only whether they
 are set and their last four characters. Saving with an empty secret
 field keeps the saved secret; `null` clears it. Config lives in the
-`ha_cfg` NVS namespace, written only when the owner saves, and the
+`ha_cfg` NVS namespace (`cfg` blob for the first fields, `cfg2` for the
+extra six slots per board), written only when the owner saves, and the
 factory reset erases it with the rest of the owner's data.
 
 The HA token is a long-lived access token: it grants whatever its HA

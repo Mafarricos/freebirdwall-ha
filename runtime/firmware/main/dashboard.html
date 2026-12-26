@@ -273,7 +273,7 @@ function finish(){var c=$('#si-code').value,go=$('#si-go');if(go.disabled)return
  .then(function(){go.disabled=false})}
 
 /* ------------------------------------------------------------ tabs */
-var TABS=[['display','Display'],['clock','Clock'],['flights','Flights'],['airports','Airports'],['sync','Sync'],['stats','Stats'],['games','Games'],['ha','Home Assistant'],['youtube','YouTube'],['device','Device']];
+var TABS=[['display','Display'],['clock','Clock'],['flights','Flights'],['airports','Airports'],['sync','Sync'],['stats','Stats'],['games','Games'],['ha','Home Assistant'],['youtube','YouTube'],['update','Update Wi-Fi'],['device','Device']];
 function nav(){$('#nav .tabs').innerHTML=TABS.map(function(x){return '<button type="button" role="tab" data-tab="'+x[0]+'" aria-selected="'+(st.tab===x[0])+'">'+x[1]+'</button>'}).join('');
  $$('#nav button').forEach(function(b){b.onclick=function(){st.tab=b.dataset.tab;store('fwtab',st.tab);nav();render();window.scrollTo(0,0)}})}
 
@@ -1561,10 +1561,10 @@ function importView(){var list=st.syncImport;
    (x.leg.type!=='operating'?' · '+x.leg.type:'')+(x.leg.canceled?' · canceled':'')+'</small></label><label class="sw"><input type="checkbox" id="imp'+i+'" data-imp="'+i+'"'+(x.take?' checked':'')+(x.why&&x.why!=='already over'?' disabled':'')+'><span></span></label></div>'}).join('')+
   '<div class="btns"><button type="button" class="btn primary" id="imp-add">Add the ticked flights</button><button type="button" class="btn" id="imp-cancel">Cancel</button></div></div>'}
 function syncLoad(){if(!key)return;api('/api/sync').then(function(j){st.sync=j;st.syncWork=clone(j);changed();if(st.tab==='sync')render()}).catch(function(){})}
-var VIEWS={display:viewDisplay,clock:viewClock,flights:viewFlights,airports:viewAirports,sync:viewSync,stats:viewStats,games:viewGames,ha:viewHA,youtube:viewYouTube,device:viewDevice};
+var VIEWS={display:viewDisplay,clock:viewClock,flights:viewFlights,airports:viewAirports,sync:viewSync,stats:viewStats,games:viewGames,ha:viewHA,youtube:viewYouTube,update:viewUpdate,device:viewDevice};
 function render(){var m=$('#main'),y=window.scrollY;
  if(!(key&&st.doc)){m.innerHTML=viewGames();gamesWire();return}
- m.innerHTML=(VIEWS[st.tab]||viewDisplay)();wire(m);haWire();pvMount(m);gamesWire();statsLoad();window.scrollTo(0,y)}
+ m.innerHTML=(VIEWS[st.tab]||viewDisplay)();wire(m);haWire();otaWire();pvMount(m);gamesWire();statsLoad();window.scrollTo(0,y)}
 function changed(){st.dirty=!same(st.work,st.base)||!same(st.aliasWork,st.aliases.aliases)||!!(st.sync&&!same(st.syncWork,st.sync));$('#bar').classList.toggle('show',st.dirty);pvSync()}
 function clearBad(el){var f=el.closest('.bad');if(f)f.classList.remove('bad')}
 
@@ -1748,14 +1748,14 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden){ref
 var HA_BOARDS=[['e','Energia'],['w','Jardim'],['m','Máquinas']];
 var haData=null;
 function haKeys(){var k=['ha_url','yt_channel','water_id','water_lbl'];
- HA_BOARDS.forEach(function(b){for(var i=0;i<6;i++){k.push(b[0]+i);k.push(b[0]+'l'+i)}});return k}
+ HA_BOARDS.forEach(function(b){for(var i=0;i<6;i++){k.push(b[0]+i);k.push(b[0]+'l'+i);k.push(b[0]+'2'+i);k.push(b[0]+'2l'+i)}});return k}
 function haVal(k){return haData&&haData[k]!=null?String(haData[k]):''}
 function haChecked(k){return haData&&haData[k]?' checked':''}
 function viewHA(){
  var rows='';
- HA_BOARDS.forEach(function(b){for(var i=0;i<6;i++){
-  rows+='<label>'+b[1]+' '+(i+1)+' <input id="'+b[0]+'l'+i+'" size="5" maxlength="11" value="'+esc(haVal(b[0]+'l'+i))+'"> '+
-        '<input id="'+b[0]+i+'" style="width:70%" value="'+esc(haVal(b[0]+i))+'"></label>'}});
+ HA_BOARDS.forEach(function(b){for(var i=0;i<12;i++){var k=b[0]+(i<6?'':'2')+(i%6);
+  rows+='<label>'+b[1]+' '+(i+1)+' <input id="'+k+'l'+(i%6)+'" size="5" maxlength="11" value="'+esc(haVal(k+'l'+(i%6)))+'"> '+
+        '<input id="'+k+(i%6)+'" style="width:70%" value="'+esc(haVal(k+(i%6)))+'"></label>'}});
  return '<section class="card" style="margin:14px 0"><h2>Home Assistant</h2>'+
  '<p class="sub">Quadros Energia, Jardim e Máquinas na rotação dos voos e sem voos. O token nunca volta do painel: deixar vazio mantém o guardado.</p>'+
  '<div style="display:grid;gap:8px">'+
@@ -1781,6 +1781,24 @@ function viewYouTube(){
  '<label>YouTube API Key <input id="yt_key" type="password" style="width:100%" autocomplete="off" placeholder="'+esc(haData&&haData.yt_key_set?'guardada (••••'+haData.yt_key_end+') — vazio mantém':'chave da YouTube Data API')+'"></label>'+
  '<div><button class="btn primary" id="ha-save" type="button">Guardar YouTube</button> '+
  '<span id="ha_msg" style="font-size:12px"></span></div></div></section>'}
+function viewUpdate(){
+ return '<section class="card" style="margin:14px 0"><h2>Update Wi-Fi</h2>'+
+ '<p class="sub">Instalar firmware manualmente: escolher o freebirdwall.bin e atualizar por Wi-Fi. '+
+ 'Só com sessão iniciada; a imagem vai para o slot livre e a parede reinicia. '+
+ 'Um .bin sem a chave do dispositivo (build pública) perde o OTA assinado e o desk até ser reinstalado pelo instalador USB.</p>'+
+ '<div style="display:grid;gap:8px">'+
+ '<label>Firmware Update (.bin) <input type="file" id="ota_file" accept=".bin"></label>'+
+ '<div><button class="btn primary" id="ota-upload" type="button">Atualizar por Wi-Fi</button> '+
+ '<span id="ota_msg" style="font-size:12px"></span></div></div></section>'}
+function otaWire(){
+ var btn=$('#ota-upload');if(!btn)return;
+ btn.onclick=function(){
+  var f=document.getElementById('ota_file').files[0];
+  if(!f){alert('Escolhe o freebirdwall.bin');return}
+  var m=document.getElementById('ota_msg');m.textContent='A enviar...';btn.disabled=true;
+  fetch('/api/ota',{method:'POST',headers:{Authorization:'Bearer '+key},body:f})
+   .then(function(r){m.textContent=r.ok?'Atualizado! A reiniciar...':'Erro: '+r.status;btn.disabled=false})
+   .catch(function(e){m.textContent='Erro: '+e;btn.disabled=false})}}
 function haLoad(){if(!key)return;
  api('/api/ha').then(function(d){haData=d;
   if(st.tab==='ha'||st.tab==='youtube')render();
