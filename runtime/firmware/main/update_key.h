@@ -1,20 +1,17 @@
 #ifndef FLIGHTWALL_UPDATE_KEY_H
 #define FLIGHTWALL_UPDATE_KEY_H
-/* PLACEHOLDER -- no OTA signing key configured for this fork yet.
- *
- * The upstream FreeBirdWall public key used to live here; keeping it
- * would let a signed upstream release replace this firmware (and its
- * Home Assistant boards) by itself. This all-zero point is not a valid
- * ECDSA key, so every website manifest fails verification (fail
- * closed) until the owner generates the fork's own key:
- *
- *     py installer/tools/release_update.py newkey
- *
- * which rewrites this file with the real public half and writes the
- * private half to keys/update-signing.pem (git-ignored, back it up,
- * never commit it). See UPDATES.md "This fork's own OTA".
- * FW_UPDATE_KEY_CONFIGURED flips to 1 in the generated header. */
+/* The public half of the website update signing key (ECDSA P-256), made by
+ * installer/tools/release_update.py newkey; uncompressed: 04 || X || Y. A
+ * wall installs a website update only when latest.json is signed by its
+ * private half (UPDATES.md "Updates from the website"). Public: safe to
+ * publish. */
 #include <stdint.h>
-#define FW_UPDATE_KEY_CONFIGURED 0
-static const uint8_t fw_update_public_key[65] = {0};
+#define FW_UPDATE_KEY_CONFIGURED 1
+static const uint8_t fw_update_public_key[65] = {
+    0x04,
+    0x81, 0xe5, 0xc0, 0xf6, 0x4c, 0xd1, 0x72, 0xe7, 0x8f, 0xfb, 0x0c, 0x45, 0xd2, 0x7b, 0x78, 0x63,
+    0x30, 0xb8, 0xaa, 0xf2, 0xf3, 0x18, 0x52, 0x31, 0x6d, 0xf2, 0xf4, 0x67, 0x64, 0xd2, 0x18, 0xda,
+    0x8d, 0xf4, 0xa3, 0xb0, 0x65, 0x8e, 0x50, 0xb6, 0xea, 0x2e, 0xb5, 0x2e, 0x74, 0x82, 0x9a, 0x49,
+    0xf7, 0x62, 0x22, 0xe1, 0xe6, 0x0c, 0x79, 0xe6, 0x0c, 0x6a, 0x3b, 0x40, 0xd3, 0x0a, 0x79, 0xfb,
+};
 #endif
