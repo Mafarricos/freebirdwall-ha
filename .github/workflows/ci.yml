@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: HA formatting/config host tests
+        run: |
+          gcc -std=c11 -O1 -g -Wall -Wextra -Werror -Wconversion -Wno-sign-conversion \
+            runtime/firmware/tests/test_ha_format.c -o /tmp/test_ha_format -lm
+          /tmp/test_ha_format
+      - name: Python syntax (release/desk tools)
+        run: python3 -m py_compile installer/tools/release_update.py installer/tools/publish_site.py desk/*.py
+      - name: Dashboard JavaScript syntax
+        run: |
+          node -e "const fs=require('fs');const h=fs.readFileSync('runtime/firmware/main/dashboard.html','utf8');const m=h.match(/<script>([\s\S]*)<\/script>/);new Function(m[1]);console.log('dashboard js ok')"
+  firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v4.4.7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned firmware dependencies
+        run: python3 runtime/firmware/tools/fetch_deps.py
+      - name: Build keepable firmware (ESP-IDF v4.4.7)
+        working-directory: runtime/firmware
+        run: |
+          . $IDF_PATH/export.sh
+          idf.py -B build-keep -D SDKCONFIG=sdkconfig.keep -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.keep.defaults" build
+      - name: Firmware size
+        run: ls -l runtime/firmware/build-keep/freebirdwall.bin
