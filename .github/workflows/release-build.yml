@@ -1,0 +1,42 @@
+name: Release build
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build-and-commit-image:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v4.4.7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned firmware dependencies
+        run: python3 runtime/firmware/tools/fetch_deps.py
+      - name: Fetch pinned Mbed TLS source
+        run: python3 runtime/net/fetch_source.py
+      - name: Build keepable firmware (ESP-IDF v4.4.7)
+        working-directory: runtime/firmware
+        run: |
+          . $IDF_PATH/export.sh
+          idf.py -B build-keep -D SDKCONFIG=sdkconfig.keep -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.keep.defaults" build
+      - name: Stage image in docs/firmware
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, shutil
+          img = pathlib.Path('runtime/firmware/build-keep/freebirdwall.bin').read_bytes()
+          sha = hashlib.sha256(img).hexdigest()
+          docs = pathlib.Path('docs/firmware'); docs.mkdir(parents=True, exist_ok=True)
+          name = 'freebirdwall-%s.bin' % sha[:12]
+          for old in docs.glob('freebirdwall-*.bin'):
+              if old.name != name:
+                  old.unlink()
+          (docs / name).write_bytes(img)
+          print(name, len(img), sha)
+          PY
+      - name: Commit image
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git add docs/firmware
+          git commit -m "Release: keepable firmware image for signed OTA manifest"
+          git push
