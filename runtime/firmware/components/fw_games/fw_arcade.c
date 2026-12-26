@@ -8,6 +8,7 @@ static void release(FwGamePlayer *p){
     p->dir = 0;
     p->target = FW_GAME_NO_TARGET;
     p->action = false;
+    p->key = FW_KEY_NONE;
 }
 
 void fw_arcade_init(FwArcade *a, int width, int height, uint32_t seed){
@@ -50,10 +51,16 @@ void fw_arcade_leave(FwArcade *a, int slot, uint32_t now){
 
 static void start(FwArcade *a, FwArcadeGame game, uint32_t now){
     a->seed = a->seed * 1664525u + 1013904223u + now;
-    if (game == FW_ARCADE_PONG) fw_pong_init(&a->pong, a->width, a->height, a->seed);
-    else fw_breakout_init(&a->breakout, a->width, a->height, a->seed);
+    switch (game) {
+    case FW_ARCADE_PONG: fw_pong_init(&a->pong, a->width, a->height, a->seed); break;
+    case FW_ARCADE_BREAKOUT: fw_breakout_init(&a->breakout, a->width, a->height, a->seed); break;
+    case FW_ARCADE_TETRIS: fw_tetris_init(&a->tetris, a->width, a->height, a->seed); break;
+    case FW_ARCADE_SNAKE: fw_snake_init(&a->snake, a->width, a->height, a->seed); break;
+    case FW_ARCADE_OFF: break;
+    }
     a->game = game;
     a->next_tick = now;
+    a->key_head = a->key_count = 0;
     for (int i = 0; i < FW_ARCADE_PLAYERS; ++i) release(&a->player[i]);
     ++a->serial;
 }
@@ -75,12 +82,33 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
     p = &a->player[slot];
     switch (msg[0]) {
     case 'G':
-        if (len != 3 || msg[1] != ' ' || (msg[2] != 'p' && msg[2] != 'b')) return false;
-        start(a, msg[2] == 'p' ? FW_ARCADE_PONG : FW_ARCADE_BREAKOUT, now);
+        if (len != 3 || msg[1] != ' ') return false;
+        switch (msg[2]) {
+        case 'p': start(a, FW_ARCADE_PONG, now); break;
+        case 'b': start(a, FW_ARCADE_BREAKOUT, now); break;
+        case 't': start(a, FW_ARCADE_TETRIS, now); break;
+        case 's': start(a, FW_ARCADE_SNAKE, now); break;
+        default: return false;
+        }
         break;
+    case 'K': {
+        /* one key press for the cell games; any joined phone may send it, so
+         * a second phone can join in or take over. Queued in order and fed
+         * one a tick; a full queue drops the newest press. */
+        static const char codes[] = "lrudof";
+        const char *hit;
+        if (len != 3 || msg[1] != ' ' || !(hit = strchr(codes, msg[2]))) return false;
+        if (a->key_count < FW_ARCADE_KEY_QUEUE) {
+            a->keys[(a->key_head + a->key_count) % FW_ARCADE_KEY_QUEUE] =
+                (uint8_t)(FW_KEY_LEFT + (hit - codes));
+            ++a->key_count;
+        }
+        break;
+    }
     case 'X':
         if (len != 1) return false;
         a->game = FW_ARCADE_OFF;
+        a->key_head = a->key_count = 0;
         ++a->serial;
         break;
     case 'T':
@@ -103,27 +131,66 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
 }
 
 static FwGamePhase phase(const FwArcade *a){
-    return a->game == FW_ARCADE_PONG ? a->pong.phase : a->breakout.phase;
+    switch (a->game) {
+    case FW_ARCADE_PONG: return a->pong.phase;
+    case FW_ARCADE_BREAKOUT: return a->breakout.phase;
+    case FW_ARCADE_TETRIS: return a->tetris.phase;
+    case FW_ARCADE_SNAKE: return a->snake.phase;
+    case FW_ARCADE_OFF: return FW_GAME_READY;
+    }
+    return FW_GAME_READY;
+}
+
+/* The phone steering a one-player game: the first joined, else the second. */
+static FwGamePlayer solo_player(FwArcade *a){
+    FwGamePlayer p = a->joined[0] || !a->joined[1] ? a->player[0] : a->player[1];
+    if (a->key_count) {                  /* one queued press a tick, in order */
+        p.key = a->keys[a->key_head];
+        a->key_head = (uint8_t)((a->key_head + 1) % FW_ARCADE_KEY_QUEUE);
+        --a->key_count;
+    }
+    return p;
 }
 
 static void tick(FwArcade *a){
     FwGameInput in;
     FwGamePhase before = phase(a);
     memset(&in, 0, sizeof in);
-    if (a->game == FW_ARCADE_PONG) {
+    in.p[0].target = in.p[1].target = FW_GAME_NO_TARGET;
+    switch (a->game) {
+    case FW_ARCADE_PONG: {
         uint8_t s0 = a->pong.score[0], s1 = a->pong.score[1];
         in.p[0] = a->player[0];
         in.p[1] = a->player[1];
         fw_pong_tick(&a->pong, &in);
         if (s0 != a->pong.score[0] || s1 != a->pong.score[1]) ++a->serial;
-    } else {
+        break;
+    }
+    case FW_ARCADE_BREAKOUT: {
         uint32_t score = a->breakout.score;
         int lives = a->breakout.lives;
-        /* one paddle: the first phone that is playing */
-        in.p[0] = a->joined[0] || !a->joined[1] ? a->player[0] : a->player[1];
-        in.p[1].target = FW_GAME_NO_TARGET;
+        in.p[0] = solo_player(a);        /* one paddle */
         fw_breakout_tick(&a->breakout, &in);
         if (score != a->breakout.score || lives != a->breakout.lives) ++a->serial;
+        break;
+    }
+    case FW_ARCADE_TETRIS: {
+        uint32_t score = a->tetris.score;
+        int lines = a->tetris.lines;
+        in.p[0] = solo_player(a);
+        fw_tetris_tick(&a->tetris, &in);
+        if (score != a->tetris.score || lines != a->tetris.lines) ++a->serial;
+        break;
+    }
+    case FW_ARCADE_SNAKE: {
+        uint32_t score = a->snake.score;
+        in.p[0] = solo_player(a);
+        fw_snake_tick(&a->snake, &in);
+        if (score != a->snake.score) ++a->serial;
+        break;
+    }
+    case FW_ARCADE_OFF:
+        break;
     }
     if (phase(a) != before) ++a->serial;
     for (int i = 0; i < FW_ARCADE_PLAYERS; ++i) a->player[i].action = false;   /* one-shot */
@@ -150,23 +217,48 @@ bool fw_arcade_advance(FwArcade *a, uint32_t now){
 }
 
 void fw_arcade_draw(const FwArcade *a, const FwSurface *s){
-    if (a->game == FW_ARCADE_PONG) fw_pong_draw(&a->pong, s);
-    else if (a->game == FW_ARCADE_BREAKOUT) fw_breakout_draw(&a->breakout, s);
+    switch (a->game) {
+    case FW_ARCADE_PONG: fw_pong_draw(&a->pong, s); break;
+    case FW_ARCADE_BREAKOUT: fw_breakout_draw(&a->breakout, s); break;
+    case FW_ARCADE_TETRIS: fw_tetris_draw(&a->tetris, s); break;
+    case FW_ARCADE_SNAKE: fw_snake_draw(&a->snake, s); break;
+    case FW_ARCADE_OFF: break;
+    }
 }
 
 size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap){
     static const char *const phases[] = {"ready", "playing", "over"};
     int n;
-    if (a->game == FW_ARCADE_OFF)
+    switch (a->game) {
+    case FW_ARCADE_OFF:
         n = snprintf(buf, cap, "{\"game\":\"none\",\"you\":%d,\"players\":%d}", slot, players(a));
-    else if (a->game == FW_ARCADE_PONG)
+        break;
+    case FW_ARCADE_PONG:
         n = snprintf(buf, cap, "{\"game\":\"pong\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":[%u,%u]}",
                      phases[a->pong.phase], slot, players(a), (unsigned)a->pong.score[0], (unsigned)a->pong.score[1]);
-    else
+        break;
+    case FW_ARCADE_BREAKOUT:
         n = snprintf(buf, cap,
                      "{\"game\":\"breakout\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":%lu,\"lives\":%d,"
                      "\"level\":%d}",
                      phases[a->breakout.phase], slot, players(a), (unsigned long)a->breakout.score, a->breakout.lives,
                      a->breakout.level);
+        break;
+    case FW_ARCADE_TETRIS:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"tetris\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":%lu,\"lines\":%d,"
+                     "\"level\":%d}",
+                     phases[a->tetris.phase], slot, players(a), (unsigned long)a->tetris.score, a->tetris.lines,
+                     a->tetris.level);
+        break;
+    case FW_ARCADE_SNAKE:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"snake\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":%lu,\"length\":%d}",
+                     phases[a->snake.phase], slot, players(a), (unsigned long)a->snake.score, a->snake.length);
+        break;
+    default:
+        n = 0;
+        break;
+    }
     return n < 0 ? 0 : (size_t)n;
 }

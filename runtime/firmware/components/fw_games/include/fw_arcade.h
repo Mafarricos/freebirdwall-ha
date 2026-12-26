@@ -6,9 +6,12 @@
  * WebSocket messages and the panel task advances and draws it.
  *
  * Phone -> board messages (text, one per WebSocket frame):
- *   "G p" / "G b"  start Pong / Breakout       "X"  end the game
+ *   "G p" / "G b" / "G t" / "G s"  start Pong / Breakout / Tetris / Snake
+ *   "X"  end the game
  *   "T <px>"       drag: paddle centre at px (-1 = finger lifted)
  *   "D <-1|0|1>"   held direction             "A"  serve / start again
+ *   "K <l|r|u|d|o|f>"  key press (Tetris/Snake): left/right/up/down,
+ *                      rotate, hard drop; queued, one fed a tick
  * Board -> phone: fw_arcade_status() JSON. */
 #include <stdbool.h>
 #include <stddef.h>
@@ -27,13 +30,21 @@ typedef enum {
     FW_ARCADE_OFF,
     FW_ARCADE_PONG,
     FW_ARCADE_BREAKOUT,
+    FW_ARCADE_TETRIS,
+    FW_ARCADE_SNAKE,
 } FwArcadeGame;
+
+#define FW_ARCADE_KEY_QUEUE 16
 
 typedef struct {
     int width, height;
     FwArcadeGame game;
     FwPong pong;
     FwBreakout breakout;
+    FwTetris tetris;
+    FwSnake snake;
+    uint8_t keys[FW_ARCADE_KEY_QUEUE];   /* FwGameKey ring, oldest at key_head */
+    uint8_t key_head, key_count;
     FwGamePlayer player[FW_ARCADE_PLAYERS];
     bool joined[FW_ARCADE_PLAYERS];
     uint32_t next_tick;          /* ms of the next game tick */
@@ -62,7 +73,8 @@ bool fw_arcade_active(const FwArcade *a);
 void fw_arcade_draw(const FwArcade *a, const FwSurface *s);
 
 /* {"game":"pong","phase":"playing","you":0,"players":2,"score":[3,5]} or for
- * Breakout "score":120,"lives":3,"level":1; "game":"none" when off. Returns
+ * Breakout "score":120,"lives":3,"level":1, Tetris "score":..,"lines":..,
+ * "level":.., Snake "score":..,"length":..; "game":"none" when off. Returns
  * the full length (like snprintf). */
 size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap);
 

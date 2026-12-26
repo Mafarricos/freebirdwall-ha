@@ -110,6 +110,62 @@ static void test_breakout_session(void){
     CHECK(A.breakout.phase == FW_GAME_PLAYING);
 }
 
+static void test_pong_two_players(void){
+    char st[160];
+    fw_arcade_init(&A, 128, 64, 5);
+    CHECK(fw_arcade_join(&A, 0) == 0);                            /* first phone: left */
+    CHECK(msg(0, "G p", 0));
+    fw_arcade_advance(&A, 0);
+    CHECK(A.pong.cpu[1]);                                         /* alone: computer on the right */
+    CHECK(fw_arcade_join(&A, 20) == 1);                           /* second phone joins mid-game */
+    CHECK(msg(1, "D -1", 20));                                    /* and takes the right paddle */
+    fw_arcade_advance(&A, 20);
+    CHECK(!A.pong.cpu[1] && !A.pong.cpu[0]);
+    CHECK(A.pong.paddle_y[1] == 26 * 256 - 3 * 256 / 2);          /* held up: 1.5 px a tick */
+    CHECK(A.pong.paddle_y[0] == 26 * 256);                        /* left untouched */
+    fw_arcade_status(&A, 1, st, sizeof st);
+    CHECK_STR(st, "{\"game\":\"pong\",\"phase\":\"ready\",\"you\":1,\"players\":2,\"score\":[0,0]}");
+    fw_arcade_leave(&A, 1, 60);                                   /* second phone leaves */
+    fw_arcade_advance(&A, 60);
+    CHECK(A.pong.cpu[1]);                                         /* the computer takes it back */
+}
+
+static void test_tetris_snake_sessions(void){
+    char st[160];
+    fw_arcade_init(&A, 128, 64, 9);
+    CHECK(fw_arcade_join(&A, 0) == 0);
+    CHECK(msg(0, "G t", 0) && A.game == FW_ARCADE_TETRIS);
+    fw_arcade_status(&A, 0, st, sizeof st);
+    CHECK_STR(st, "{\"game\":\"tetris\",\"phase\":\"ready\",\"you\":0,\"players\":1,\"score\":0,\"lines\":0,\"level\":1}");
+    /* keys queue and feed one a tick, in order */
+    A.tetris.phase = FW_GAME_PLAYING;
+    A.tetris.piece = 2; A.tetris.rot = 0; A.tetris.x = 5; A.tetris.y = 5; A.tetris.fall = 0;
+    CHECK(msg(0, "K l", 0) && msg(0, "K l", 0) && A.key_count == 2);
+    fw_arcade_advance(&A, 0);
+    CHECK(A.tetris.x == 4 && A.key_count == 1);
+    fw_arcade_advance(&A, 20);
+    CHECK(A.tetris.x == 3 && A.key_count == 0);
+    {
+        static const char *const bad[] = {"K", "K x", "K ll", "Kl", "K L", "G t ", "G s2"};
+        for (size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) CHECK(!msg(0, bad[i], 30));
+    }
+    CHECK(A.last_input == 0);                                     /* rejects are not activity */
+
+    /* Snake, steered by the second phone alone (the first has left) */
+    CHECK(fw_arcade_join(&A, 40) == 1);
+    fw_arcade_leave(&A, 0, 40);
+    CHECK(msg(1, "G s", 40) && A.game == FW_ARCADE_SNAKE);
+    fw_arcade_status(&A, 1, st, sizeof st);
+    CHECK_STR(st, "{\"game\":\"snake\",\"phase\":\"ready\",\"you\":1,\"players\":1,\"score\":0,\"length\":4}");
+    A.snake.phase = FW_GAME_PLAYING;
+    A.snake.apple[0] = 0; A.snake.apple[1] = 0;
+    CHECK(msg(1, "K u", 40));
+    for (uint32_t now = 40; now <= 40 + 9 * 20; now += 20) fw_arcade_advance(&A, now);
+    CHECK(A.snake.dir_y == -1 && A.snake.body[0][1] == 6);        /* turned up and stepped */
+    CHECK(msg(1, "X", 300) && !fw_arcade_active(&A) && A.key_count == 0);
+}
+
+
 static void test_timeouts(void){
     fw_arcade_init(&A, 128, 64, 3);
     fw_arcade_join(&A, 0);
@@ -184,6 +240,8 @@ int main(void){
     test_slots_and_messages();
     test_pong_session();
     test_breakout_session();
+    test_pong_two_players();
+    test_tetris_snake_sessions();
     test_timeouts();
     test_canvas();
     printf("PASS: %d arcade checks\n", checks);

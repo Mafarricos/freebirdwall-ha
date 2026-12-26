@@ -1,4 +1,4 @@
-/* Desktop tests for components/fw_games (Pong and Breakout).
+/* Desktop tests for components/fw_games (Pong, Breakout, Tetris, Snake).
  * Run: py tests/run_host_tests.py */
 #include <stdio.h>
 #include <stdlib.h>
@@ -446,6 +446,328 @@ static void test_breakout_draw(void){
     CHECK(lit_in(37, 32, 54, 8) > 20);
 }
 
+/* ------------------------------------------------------------ Tetris */
+
+static FwGameInput key_input(int key){
+    FwGameInput in = idle();
+    in.p[0].present = true;
+    in.p[0].key = (uint8_t)key;
+    return in;
+}
+
+static void tetris_playing(FwTetris *g, int piece, int rot, int x, int y){
+    fw_tetris_init(g, W, H, 11);
+    g->phase = FW_GAME_PLAYING;
+    g->piece = (uint8_t)piece;
+    g->rot = rot;
+    g->x = x;
+    g->y = y;
+    g->fall = 0;
+    g->lock = 0;
+    g->lock_resets = 0;
+}
+
+static void test_tetris_basics(void){
+    FwTetris g;
+    FwGameInput in = idle();
+    int seen[2][FW_TETRIS_PIECES] = {{0}};
+    fw_tetris_init(&g, W, H, 42);
+    CHECK(g.phase == FW_GAME_READY && g.score == 0 && g.lines == 0 && g.level == 1);
+    CHECK(g.piece < 7 && g.next < 7 && g.piece != g.next);       /* 7-bag: no repeat in a bag */
+    for (int i = 0; i < 49; ++i) fw_tetris_tick(&g, &in);
+    CHECK(g.phase == FW_GAME_READY);
+    fw_tetris_tick(&g, &in);
+    CHECK(g.phase == FW_GAME_PLAYING);                           /* starts itself after 1 s */
+    CHECK(fw_tetris_fall_ticks(1) == 40 && fw_tetris_fall_ticks(2) == 36);
+    CHECK(fw_tetris_fall_ticks(10) == 4 && fw_tetris_fall_ticks(99) == 3);
+
+    /* two whole bags: each piece exactly once a bag */
+    fw_tetris_init(&g, W, H, 7);
+    g.phase = FW_GAME_PLAYING;
+    for (int i = 0; i < 14; ++i) {
+        FwGameInput drop = key_input(FW_KEY_DROP);
+        seen[i / 7][g.piece]++;
+        fw_tetris_tick(&g, &drop);
+        memset(g.cell, 0, sizeof g.cell);                        /* keep the well empty */
+        g.phase = FW_GAME_PLAYING;
+    }
+    for (int b = 0; b < 2; ++b)
+        for (int i = 0; i < FW_TETRIS_PIECES; ++i) CHECK(seen[b][i] == 1);
+}
+
+static void test_tetris_move_rotate(void){
+    FwTetris g;
+    FwGameInput left = key_input(FW_KEY_LEFT), right = key_input(FW_KEY_RIGHT);
+    FwGameInput rot = key_input(FW_KEY_ROTATE);
+    int8_t cells[4][2];
+    /* rotation geometry: T clockwise points right */
+    fw_tetris_cells(2, 0, cells);
+    CHECK(cells[0][0] == 1 && cells[0][1] == 0);
+    fw_tetris_cells(2, 1, cells);
+    CHECK(cells[0][0] == 2 && cells[0][1] == 1);
+    fw_tetris_cells(2, 4, cells);                                /* wraps */
+    CHECK(cells[0][0] == 1 && cells[0][1] == 0);
+
+    tetris_playing(&g, 2, 0, 4, 5);                              /* T */
+    fw_tetris_tick(&g, &left);
+    CHECK(g.x == 3 && g.y == 5);
+    fw_tetris_tick(&g, &right);
+    fw_tetris_tick(&g, &right);
+    CHECK(g.x == 5);
+    fw_tetris_tick(&g, &rot);
+    CHECK(g.rot == 1);
+    /* walls stop it */
+    tetris_playing(&g, 2, 0, 0, 5);
+    fw_tetris_tick(&g, &left);
+    CHECK(g.x == 0);
+    tetris_playing(&g, 2, 0, 7, 5);                             /* cells reach col 9 */
+    fw_tetris_tick(&g, &right);
+    CHECK(g.x == 7);
+    /* a stack stops it */
+    tetris_playing(&g, 2, 0, 4, 5);
+    g.cell[6][3] = 1;
+    fw_tetris_tick(&g, &left);
+    CHECK(g.x == 4);
+    /* floor kick: T flat on the floor turns by stepping up */
+    tetris_playing(&g, 2, 0, 4, 18);
+    fw_tetris_tick(&g, &rot);
+    CHECK(g.rot == 1 && g.y == 17);
+    /* O never turns */
+    tetris_playing(&g, 1, 0, 4, 5);
+    fw_tetris_tick(&g, &rot);
+    CHECK(g.rot == 0 && g.x == 4);
+    /* UP rotates too */
+    tetris_playing(&g, 2, 0, 4, 5);
+    FwGameInput up = key_input(FW_KEY_UP);
+    fw_tetris_tick(&g, &up);
+    CHECK(g.rot == 1);
+}
+
+static void test_tetris_gravity_and_drops(void){
+    FwTetris g;
+    FwGameInput in = idle(), down = key_input(FW_KEY_DOWN), drop = key_input(FW_KEY_DROP);
+    tetris_playing(&g, 2, 0, 3, 0);
+    for (int i = 0; i < 39; ++i) fw_tetris_tick(&g, &in);
+    CHECK(g.y == 0);
+    fw_tetris_tick(&g, &in);
+    CHECK(g.y == 1);                                             /* one row a 800 ms at level 1 */
+
+    tetris_playing(&g, 2, 0, 3, 0);
+    fw_tetris_tick(&g, &down);                                   /* soft drop */
+    CHECK(g.y == 1 && g.score == 1);
+
+    tetris_playing(&g, 2, 0, 3, 0);
+    fw_tetris_tick(&g, &drop);                                   /* hard drop: locks at once */
+    CHECK(g.score == 36);                                        /* 18 rows x 2 */
+    CHECK(g.cell[18][4] == 3 && g.cell[19][3] == 3 && g.cell[19][5] == 3);
+    CHECK(g.phase == FW_GAME_PLAYING && g.y <= 0);               /* next piece spawned */
+
+    /* lock delay: grounded for 500 ms, a move buys more time */
+    tetris_playing(&g, 2, 0, 3, 18);
+    for (int i = 0; i < 24; ++i) fw_tetris_tick(&g, &in);
+    CHECK(g.cell[19][3] == 0);
+    {
+        FwGameInput left = key_input(FW_KEY_LEFT);
+        fw_tetris_tick(&g, &left);                               /* resets the lock timer */
+    }
+    CHECK(g.x == 2 && g.lock_resets == 1);
+    for (int i = 0; i < 23; ++i) fw_tetris_tick(&g, &in);
+    CHECK(g.cell[19][2] == 0);
+    fw_tetris_tick(&g, &in);
+    CHECK(g.cell[19][2] == 3);                                   /* locked */
+}
+
+static void test_tetris_lines_and_over(void){
+    FwTetris g;
+    FwGameInput drop = key_input(FW_KEY_DROP), act = idle();
+    act.p[0].action = true;
+
+    /* one line with the I piece */
+    tetris_playing(&g, 0, 0, 3, 18);
+    for (int c = 0; c < FW_TETRIS_COLS; ++c) if (c < 3 || c > 6) g.cell[19][c] = 1;
+    fw_tetris_tick(&g, &drop);
+    CHECK(g.lines == 1 && g.score == 100 && g.level == 1);
+    for (int c = 0; c < FW_TETRIS_COLS; ++c) CHECK(g.cell[19][c] == 0);
+
+    /* four lines (a Tetris) with a vertical I, and the level rises at 10 */
+    tetris_playing(&g, 0, 1, 7, 16);
+    g.lines = 9;
+    for (int r = 16; r < 20; ++r)
+        for (int c = 0; c < 9; ++c) g.cell[r][c] = 1;
+    fw_tetris_tick(&g, &drop);
+    CHECK(g.lines == 13 && g.score == 800 && g.level == 2);
+
+    /* spawn blocked: game over, action restarts */
+    tetris_playing(&g, 2, 0, 3, 10);
+    for (int c = 1; c < FW_TETRIS_COLS; ++c) g.cell[0][c] = g.cell[1][c] = 1;   /* col 0 empty: no clear */
+    fw_tetris_tick(&g, &drop);
+    CHECK(g.phase == FW_GAME_OVER);
+    fw_tetris_tick(&g, &act);
+    CHECK(g.phase == FW_GAME_PLAYING && g.score == 0 && g.lines == 0);
+    CHECK(g.cell[0][0] == 0);
+}
+
+static void test_tetris_draw_and_soak(void){
+    FwTetris g;
+    uint32_t s = 12345, last_score = 0;
+    tetris_playing(&g, 2, 0, 3, 5);
+    g.cell[19][0] = 1;                                           /* I cyan, bottom-left logical */
+    g.cell[0][9] = 5;                                            /* Z red, top-right logical */
+    memset(fb, 0, sizeof fb);
+    fw_tetris_draw(&g, &S);
+    /* rotated 90 degrees: row 19 at panel x 95..98, col 0 at y 52..55 */
+    CHECK(is(95, 52, 0, 220, 230) && is(98, 55, 0, 220, 230));
+    /* row 0 at x 0..3, col 9 at y 7..10 */
+    CHECK(is(0, 7, 240, 60, 60) && is(3, 10, 240, 60, 60));
+    CHECK(lit_in(102, 0, 26, 64) > 20);                          /* HUD strip */
+    g.phase = FW_GAME_OVER;
+    fw_tetris_draw(&g, &S);
+    CHECK(lit_in(20, 28, 60, 8) > 20);                           /* GAME OVER banner */
+
+    fw_tetris_init(&g, W, H, 99);
+    g.phase = FW_GAME_PLAYING;
+    for (int t = 0; t < 200000; ++t) {
+        static const int keys[] = {FW_KEY_NONE, FW_KEY_LEFT, FW_KEY_RIGHT, FW_KEY_ROTATE,
+                                   FW_KEY_DOWN, FW_KEY_DROP, FW_KEY_NONE, FW_KEY_LEFT};
+        FwGameInput in = key_input(keys[rnd(&s) % 8]);
+        if (g.phase == FW_GAME_OVER) { in = idle(); in.p[0].action = true; last_score = 0; }
+        fw_tetris_tick(&g, &in);
+        CHECK(g.piece < 7 && g.next < 7 && g.x >= -2 && g.x < FW_TETRIS_COLS && g.y < FW_TETRIS_ROWS);
+        CHECK(g.score >= last_score);
+        last_score = g.score;
+        for (int r = 0; r < FW_TETRIS_ROWS; ++r)
+            for (int c = 0; c < FW_TETRIS_COLS; ++c) CHECK(g.cell[r][c] <= 7);
+    }
+}
+
+/* ------------------------------------------------------------ Snake */
+
+static void snake_playing(FwSnake *g){
+    fw_snake_init(g, W, H, 11);
+    g->phase = FW_GAME_PLAYING;
+    g->apple[0] = 0;
+    g->apple[1] = 0;                                             /* out of the way */
+}
+
+static void snake_steps(FwSnake *g, int steps){
+    FwGameInput in = idle();
+    for (int i = 0; i < steps * fw_snake_step_ticks(g->apples); ++i) fw_snake_tick(g, &in);
+}
+
+static void test_snake_basics(void){
+    FwSnake g;
+    FwGameInput in = idle();
+    fw_snake_init(&g, W, H, 42);
+    CHECK(g.phase == FW_GAME_READY && g.length == 4 && g.score == 0);
+    CHECK(g.body[0][0] == 16 && g.body[0][1] == 7 && g.dir_x == 1 && g.dir_y == 0);
+    for (int i = 0; i < g.length; ++i)
+        CHECK(!(g.apple[0] == g.body[i][0] && g.apple[1] == g.body[i][1]));
+    for (int i = 0; i < 50; ++i) fw_snake_tick(&g, &in);
+    CHECK(g.phase == FW_GAME_PLAYING);
+    CHECK(fw_snake_step_ticks(0) == 9 && fw_snake_step_ticks(3) == 8);
+    CHECK(fw_snake_step_ticks(15) == 4 && fw_snake_step_ticks(100) == 4);
+
+    snake_playing(&g);
+    for (int i = 0; i < 8; ++i) fw_snake_tick(&g, &in);
+    CHECK(g.body[0][0] == 16);                                   /* not yet: 180 ms a step */
+    fw_snake_tick(&g, &in);
+    CHECK(g.body[0][0] == 17 && g.body[0][1] == 7);
+    CHECK(g.body[3][0] == 14);                                   /* tail followed */
+}
+
+static void test_snake_turns(void){
+    FwSnake g;
+    FwGameInput left = key_input(FW_KEY_LEFT), up = key_input(FW_KEY_UP);
+    snake_playing(&g);
+    fw_snake_tick(&g, &left);                                    /* reversing is ignored */
+    snake_steps(&g, 1);
+    CHECK(g.body[0][0] == 17 && g.dir_x == 1);
+
+    snake_playing(&g);
+    fw_snake_tick(&g, &up);                                      /* two turns inside one step */
+    fw_snake_tick(&g, &left);
+    snake_steps(&g, 1);
+    CHECK(g.dir_x == 0 && g.dir_y == -1 && g.body[0][1] == 6);   /* first turn applies */
+    snake_steps(&g, 1);
+    CHECK(g.dir_x == -1 && g.dir_y == 0 && g.phase == FW_GAME_PLAYING);
+}
+
+static void test_snake_apple_and_death(void){
+    FwSnake g;
+    FwGameInput act = idle();
+    act.p[0].action = true;
+
+    snake_playing(&g);
+    g.apple[0] = 17;
+    g.apple[1] = 7;                                              /* straight ahead */
+    snake_steps(&g, 1);
+    CHECK(g.length == 5 && g.score == 10 && g.apples == 1);
+    CHECK(g.body[4][0] == 13);                                   /* tail kept: it grew */
+    for (int i = 0; i < g.length; ++i)
+        CHECK(!(g.apple[0] == g.body[i][0] && g.apple[1] == g.body[i][1]));
+
+    /* wall */
+    snake_playing(&g);
+    g.body[0][0] = 31; g.body[1][0] = 30; g.body[2][0] = 29; g.body[3][0] = 28;
+    snake_steps(&g, 1);
+    CHECK(g.phase == FW_GAME_OVER);
+    fw_snake_tick(&g, &act);                                     /* restart */
+    CHECK(g.phase == FW_GAME_PLAYING && g.length == 4 && g.score == 0);
+
+    /* itself: head runs into a body segment that is not the tail */
+    snake_playing(&g);
+    {
+        static const uint8_t body[][2] = {{5,5},{4,5},{4,6},{5,6},{6,6},{6,5},{6,4}};
+        g.length = 7;
+        memcpy(g.body, body, sizeof body);
+    }
+    snake_steps(&g, 1);
+    CHECK(g.phase == FW_GAME_OVER);
+
+    /* but the cell the tail is leaving is safe */
+    snake_playing(&g);
+    {
+        static const uint8_t body[][2] = {{5,5},{4,5},{4,6},{5,6},{6,6},{6,5}};
+        g.length = 6;
+        memcpy(g.body, body, sizeof body);
+    }
+    snake_steps(&g, 1);
+    CHECK(g.phase == FW_GAME_PLAYING && g.body[0][0] == 6 && g.body[0][1] == 5);
+}
+
+static void test_snake_draw_and_soak(void){
+    FwSnake g;
+    uint32_t s = 777;
+    snake_playing(&g);
+    g.apple[0] = 2;
+    g.apple[1] = 3;
+    memset(fb, 0, sizeof fb);
+    fw_snake_draw(&g, &S);
+    CHECK(is(8, 8 + 12, 255, 60, 60));                           /* apple cell (2,3) */
+    CHECK(is(64, 8 + 28, 120, 255, 120));                        /* head cell (16,7) */
+    CHECK(lit_in(0, 0, 40, 7) > 0);                              /* score */
+    g.phase = FW_GAME_OVER;
+    fw_snake_draw(&g, &S);
+    CHECK(lit_in(37, 28, 54, 8) > 20);
+
+    fw_snake_init(&g, W, H, 5);
+    g.phase = FW_GAME_PLAYING;
+    for (int t = 0; t < 200000; ++t) {
+        static const int keys[] = {FW_KEY_NONE, FW_KEY_LEFT, FW_KEY_RIGHT, FW_KEY_UP, FW_KEY_DOWN, FW_KEY_NONE};
+        FwGameInput in = key_input(keys[rnd(&s) % 6]);
+        if (g.phase == FW_GAME_OVER) { in = idle(); in.p[0].action = true; }
+        fw_snake_tick(&g, &in);
+        CHECK(g.length >= 4 && g.length <= FW_SNAKE_MAX);
+        CHECK(g.body[0][0] < FW_SNAKE_COLS && g.body[0][1] < FW_SNAKE_ROWS);
+        for (int i = 0; i < g.length; ++i) {
+            CHECK(!(g.apple[0] == g.body[i][0] && g.apple[1] == g.body[i][1]));
+            for (int j = i + 1; j < g.length; ++j)
+                CHECK(g.body[i][0] != g.body[j][0] || g.body[i][1] != g.body[j][1]);
+        }
+    }
+}
+
+
 int main(void){
     test_pong_basics();
     test_pong_paddles();
@@ -462,6 +784,15 @@ int main(void){
     test_breakout_soak();
     test_breakout_random();
     test_breakout_draw();
+    test_tetris_basics();
+    test_tetris_move_rotate();
+    test_tetris_gravity_and_drops();
+    test_tetris_lines_and_over();
+    test_tetris_draw_and_soak();
+    test_snake_basics();
+    test_snake_turns();
+    test_snake_apple_and_death();
+    test_snake_draw_and_soak();
     printf("PASS: %d games checks\n", checks);
     return 0;
 }

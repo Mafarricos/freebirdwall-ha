@@ -412,8 +412,10 @@ void fw_screen_play(const FwSurface *s, const FwFrame *fr, const char *url){
     draw_qr(s, url, 3, 3);
     fw_text_draw(s, 66, 6, "Scan to", white, 1);
     fw_text_draw(s, 66, 16, "play", white, 1);
-    fw_text_draw(s, 66, 32, "Pong", cyan, 1);
-    fw_text_draw(s, 66, 42, "Breakout", cyan, 1);
+    fw_text_draw(s, 66, 27, "Pong", cyan, 1);
+    fw_text_draw(s, 66, 36, "Breakout", cyan, 1);
+    fw_text_draw(s, 66, 45, "Tetris", cyan, 1);
+    fw_text_draw(s, 66, 54, "Snake", cyan, 1);
 }
 
 void fw_screen_dashboard_qr(const FwSurface *s, const FwFrame *fr, const char *url){

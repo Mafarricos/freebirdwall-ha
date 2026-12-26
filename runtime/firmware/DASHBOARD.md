@@ -12,8 +12,11 @@ it shows only **Games**:
   "Scan to play" QR to the controller shows for 15 s every 2 minutes while
   live flights are up (then the flights continue where they were), and gets a
   15 s turn of its own among the demo screens.
-- **Play Pong / Play Breakout** — open the controller (`/play?g=p|b`), which
-  starts that game as soon as it connects.
+- **Play Pong · 1 player / Pong · 2nd player joins / Play Breakout / Play
+  Tetris / Play Snake** — open the controller (`/play?g=p|j|b|t|s`), which
+  starts that game as soon as it connects; `g=j` instead joins a Pong game
+  already on as the right paddle, without restarting it (it only starts a
+  game if the wall is idle).
 - **Show QR on the wall (30 s)** — the wall shows "Scan to play" at once for
   30 s, whatever the switch says (Wi-Fi problems and a running game still
   come first).
