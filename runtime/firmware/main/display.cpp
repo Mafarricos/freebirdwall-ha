@@ -653,6 +653,16 @@ int ha_pick_board(const fw_ha_snapshot_t *snap, uint32_t now){
     return -1;
 }
 
+/* Minutes since local midnight in the owner's stored clock zone (the same
+ * source the stock clock screen uses), or -1 until SNTP has set the time. */
+int ha_clock_minute(){
+    if (!clock_set()) return -1;
+    FwTime t;
+    if (!fw_local_time((int64_t)std::time(nullptr), s_clock_config.zone, &t)) return -1;
+    return t.hour * 60 + t.min;
+}
+int s_ha_drawn_minute = -2;   /* minute the board on screen was drawn with */
+
 void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
     static const char *titles[FW_HA_BOARDS] = {"ENERGIA", "JARDIM", "MAQUINAS", "YOUTUBE"};
     FwRgb tcol = board == FW_HA_YOUTUBE ? FwRgb{255, 60, 60} : FwRgb{255, 200, 40};
@@ -661,12 +671,16 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
         dst->fill(dst->ctx, 0, 0, Width, 12, FwRgb{24, 24, 32});
         dst->fill(dst->ctx, 2, 2, 4, 8, tcol);
         fw_text_draw(dst, 9, 2, titles[board], tcol, 1);
-        if (board == FW_HA_ENERGY && snap.water_valid) {
-            char wbuf[36];
-            std::snprintf(wbuf, sizeof wbuf, "%s:%s", snap.water_lbl, snap.water_temp);
-            int x = Width - 6 * (int)std::strlen(wbuf) - 2;
-            fw_text_draw(dst, x > 62 ? x : 62, 2, wbuf, FwRgb{100, 220, 255}, 1);
-        }
+        /* The time always sits in the top-right corner of our boards, so it
+         * is in the same place whichever card is showing. "--:--" until SNTP
+         * has set the clock, rather than a made-up time. */
+        int minute = ha_clock_minute();
+        s_ha_drawn_minute = minute;
+        char cbuf[16];
+        if (minute >= 0) std::snprintf(cbuf, sizeof cbuf, "%02d:%02d", minute / 60, minute % 60);
+        else std::snprintf(cbuf, sizeof cbuf, "--:--");
+        fw_text_draw(dst, Width - 2 - fw_text_width(cbuf, 1), 2, cbuf,
+                     FwRgb{255, 255, 255}, 1);
         if (board == FW_HA_YOUTUBE) {
             int w = 12 * (int)std::strlen(snap.yt_subs);
             fw_text_draw(dst, (Width - w) / 2, 24, snap.yt_subs, FwRgb{255, 255, 255}, 2);
@@ -693,6 +707,14 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
                 else if (!std::strcmp(items[i].value, "FIM")) col = FwRgb{80, 255, 120};
             }
             fw_text_draw(dst, i < 3 ? 2 : 66, 18 + (i % 3) * 15, line, col, 1);
+        }
+        /* Water used to share the header's right side; the clock owns that
+         * corner now, so it takes the free strip under the item rows. */
+        if (board == FW_HA_ENERGY && snap.water_valid) {
+            char wbuf[36];
+            std::snprintf(wbuf, sizeof wbuf, "%s:%s", snap.water_lbl, snap.water_temp);
+            fw_text_draw_fit(dst, 2, 56, Width - 4, wbuf, FwRgb{100, 220, 255}, 1,
+                             FW_TEXT_CLIP, nullptr);
         }
     });
 }
@@ -733,7 +755,8 @@ void live_empty(const FwSurface *s, bool enter){
                 s_idle_ha_board = -1;
                 enter = true;
             } else {
-                if (enter || snap.last_ok_ms != s_idle_ha_drawn_ok) {
+                if (enter || snap.last_ok_ms != s_idle_ha_drawn_ok ||
+                    ha_clock_minute() != s_ha_drawn_minute) {
                     s_idle_ha_drawn_ok = snap.last_ok_ms;
                     ha_board_draw(s, s_idle_ha_board, snap);
                 }
@@ -835,7 +858,17 @@ bool break_tick(const FwSurface *s, uint32_t now){
     if (now - s_break_at < break_ms()) {
         if (s_break == BreakWeather) { if (weather_screen(s, false, true)) return true; }
         else if (s_break == BreakClock) { clock_refresh(s); return true; }
-        else return true;               /* the HA board was drawn on entry */
+        else {
+            /* HA board: drawn on entry; redraw only when the minute turns,
+             * so the corner clock never shows a stale time. */
+            if (ha_clock_minute() != s_ha_drawn_minute) {
+                fw_ha_snapshot_t snap;
+                fw_ha_get_snapshot(&snap);
+                if (fw_ha_board_ready(&snap, s_break_board, now))
+                    ha_board_draw(s, s_break_board, snap);
+            }
+            return true;
+        }
     }
     if (break_next(s, s_break, now)) return true;
     s_break = BreakNone;
