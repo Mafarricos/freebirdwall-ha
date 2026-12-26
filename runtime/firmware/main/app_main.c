@@ -124,6 +124,7 @@ void app_main(void){
     const esp_timer_create_args_t deadline_args={.callback=pending_deadline,.name="fw_pending"};
 
     fw_log_init();      /* status lines also kept in RTC memory for GET /v1/log */
+    esp_ota_mark_app_valid_cancel_rollback();   /* keep Wi-Fi OTA updates permanently */
     fw_panic_note_init();   /* the task watchdog's FWPANIC line says which CPU starved */
     report_identity();
     const bool safe=fw_crash_guard_boot();   /* crash loop: Wi-Fi and updates only */

@@ -1776,8 +1776,15 @@ var HA_BOARDS=[['e','Energia'],['w','Jardim'],['m','Máquinas']];
   var e=document.createElement('input');e.id=b[0]+i;e.style.width='70%';
   lab.appendChild(l);lab.appendChild(document.createTextNode(' '));lab.appendChild(e);
   box.appendChild(lab)}})})();
+(function(){var box=document.getElementById('ha_rows');if(!box)return;
+ [['e2','Energia'],['w2','Jardim'],['m2','Máquinas']].forEach(function(b){
+  for(var i=0;i<6;i++){var lab=document.createElement('label');lab.textContent=b[1]+' '+(i+7)+' ';
+   var l=document.createElement('input');l.id=b[0]+'l'+i;l.size=5;l.maxLength=11;
+   var e=document.createElement('input');e.id=b[0]+i;e.style.width='70%';
+   lab.appendChild(l);lab.appendChild(document.createTextNode(' '));lab.appendChild(e);
+   box.appendChild(lab)}})})();
 function haKeys(){var k=['ha_url','yt_channel','water_id','water_lbl'];
- HA_BOARDS.forEach(function(b){for(var i=0;i<6;i++){k.push(b[0]+i);k.push(b[0]+'l'+i)}});return k}
+ HA_BOARDS.forEach(function(b){for(var i=0;i<6;i++){k.push(b[0]+i);k.push(b[0]+'l'+i);k.push(b[0]+'2'+i);k.push(b[0]+'2l'+i)}});return k}
 function haLoad(){if(!key)return;
  api('/api/ha').then(function(d){
   haKeys().forEach(function(k){var el=document.getElementById(k);if(el)el.value=d[k]||''});
@@ -1801,6 +1808,24 @@ setInterval(function(){refresh();if(st.tab==='games'||!st.doc)api('/api/games').
 setInterval(statsLoad,60000);
 setInterval(function(){if(st.tab==='device'&&st.logLive)logLoad()},10000);
 })();
+</script>
+<div style="margin:12px 0;padding:10px;border:1px solid #333;border-radius:8px">
+<b>Firmware Update (.bin)</b><br>
+<input type="file" id="ota_file" accept=".bin">
+<button onclick="uploadOta()">Atualizar por Wi-Fi</button>
+<span id="ota_msg"></span>
+</div>
+<script>
+async function uploadOta(){
+  var f=document.getElementById('ota_file').files[0];
+  if(!f){alert('Escolhe o freebirdwall.bin');return;}
+  var m=document.getElementById('ota_msg');
+  m.textContent='A enviar...';
+  try{
+    var r=await fetch('/api/ota',{method:'POST',body:f});
+    m.textContent=r.ok?'Atualizado! A reiniciar...':'Erro: '+r.status;
+  }catch(e){m.textContent='Erro: '+e;}
+}
 </script>
 </body>
 </html>

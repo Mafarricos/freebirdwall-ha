@@ -15,9 +15,9 @@ typedef struct {
 enum { FW_HA_ENERGY = 0, FW_HA_GARDEN, FW_HA_MACHINES, FW_HA_YOUTUBE, FW_HA_BOARDS };
 
 typedef struct {
-    fw_ha_item_t energy[6];
-    fw_ha_item_t weather[6];    /* the Jardim board */
-    fw_ha_item_t machines[6];
+    fw_ha_item_t energy[12];
+    fw_ha_item_t weather[12];    /* the Jardim board */
+    fw_ha_item_t machines[12];
     bool board_valid[FW_HA_BOARDS]; /* enabled and at least one value */
     char yt_subs[24];           /* formatted, e.g. "85,4 mil" */
     bool yt_valid;

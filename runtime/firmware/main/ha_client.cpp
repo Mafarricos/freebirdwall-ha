@@ -230,11 +230,11 @@ static bool fetch_youtube(const fw_ha_config_t *cfg, fw_ha_snapshot_t *next) {
 /* ------------------------------------------------------------ task */
 
 static void clear_board(fw_ha_item_t *items) {
-    for (int i = 0; i < 6; ++i) { items[i].valid = false; items[i].value[0] = '\0'; }
+    for (int i = 0; i < 12; ++i) { items[i].valid = false; items[i].value[0] = '\0'; }
 }
 
 static bool any_valid(const fw_ha_item_t *items) {
-    for (int i = 0; i < 6; ++i) if (items[i].valid) return true;
+    for (int i = 0; i < 12; ++i) if (items[i].valid) return true;
     return false;
 }
 
@@ -260,22 +260,24 @@ static void ha_task(void *arg) {
             memset(next, 0, sizeof *next);
         }
 
-        Slot slots[19];
+        Slot slots[37];
         int count = 0;
         fw_ha_item_t water = {};
-        struct { bool en; fw_ha_item_t *items; char (*ids)[80]; char (*lbls)[12]; } boards[3] = {
-            {cfg->en_energy, next->energy, cfg->e_id, cfg->e_lbl},
-            {cfg->en_weather, next->weather, cfg->w_id, cfg->w_lbl},
-            {cfg->en_machines, next->machines, cfg->m_id, cfg->m_lbl},
+        struct { bool en; fw_ha_item_t *items; char (*ids)[80]; char (*lbls)[12]; char (*ids2)[80]; char (*lbls2)[12]; } boards[3] = {
+            {cfg->en_energy, next->energy, cfg->e_id, cfg->e_lbl, cfg->e_id2, cfg->e_lbl2},
+            {cfg->en_weather, next->weather, cfg->w_id, cfg->w_lbl, cfg->w_id2, cfg->w_lbl2},
+            {cfg->en_machines, next->machines, cfg->m_id, cfg->m_lbl, cfg->m_id2, cfg->m_lbl2},
         };
         for (int b = 0; b < 3; ++b) {
             if (!boards[b].en) { clear_board(boards[b].items); continue; }
-            for (int i = 0; i < 6; ++i) {
-                if (!entity_id_ok(boards[b].ids[i])) {
+            for (int i = 0; i < 12; ++i) {
+                const char *id = i < 6 ? boards[b].ids[i] : boards[b].ids2[i - 6];
+                const char *lbl = i < 6 ? boards[b].lbls[i] : boards[b].lbls2[i - 6];
+                if (!entity_id_ok(id)) {
                     boards[b].items[i].valid = false;
                     continue;
                 }
-                slots[count++] = {&boards[b].items[i], boards[b].ids[i], boards[b].lbls[i]};
+                slots[count++] = {&boards[b].items[i], id, lbl};
             }
         }
         bool want_water = cfg->en_energy && entity_id_ok(cfg->water_id);

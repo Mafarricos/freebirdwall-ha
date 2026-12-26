@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,6 +26,14 @@ typedef struct {
     bool en_youtube;
     char water_id[80];          /* shown on the Energia board's title line */
     char water_lbl[12];
+    char e_id2[6][80];          /* extra 6 slots for 6x2 layout */
+    char e_lbl2[6][12];
+    char w_id2[6][80];
+    char w_lbl2[6][12];
+    char m_id2[6][80];
+    char m_lbl2[6][12];
+    bool en_flights;
+    uint16_t dwell_s;
 } fw_ha_config_t;
 
 void fw_ha_config_load(fw_ha_config_t *out);
