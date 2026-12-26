@@ -11,6 +11,21 @@ def tree_digest(folder):
             h.update(hashlib.sha256(p.read_bytes()).digest())
     return h.hexdigest()
 
+def safe_members(members):
+    # Equivalent of tarfile's filter='data' (Python 3.12+ / backports), which
+    # the Python 3.8 in the ESP-IDF v4.4.7 container does not support:
+    # only regular files and directories, no absolute or escaping paths,
+    # no links or device files, and no special/writable-by-others modes or
+    # archived ownership.
+    for m in members:
+        path=PurePosixPath(m.name)
+        if path.is_absolute() or '..' in path.parts or '\\' in m.name or ':' in m.name or not(m.isfile() or m.isdir()):
+            raise ValueError('Unsupported dependency archive member')
+        m.mode&=0o755
+        m.uid=m.gid=0
+        m.uname=m.gname=''
+    return members
+
 def fetch(destination):
     pin=json.loads((HERE/'mbedtls-source.json').read_text())
     destination=destination.resolve()
@@ -33,11 +48,7 @@ def fetch(destination):
         with tarfile.open(archive) as tar:
             members=tar.getmembers()
             if sum(m.size for m in members)>128*1024*1024:raise ValueError('Dependency unpacked size limit')
-            for m in members:
-                path=PurePosixPath(m.name)
-                if path.is_absolute() or '..' in path.parts or '\\' in m.name or ':' in m.name or not(m.isfile() or m.isdir()):
-                    raise ValueError('Unsupported dependency archive member')
-            tar.extractall(unpack,members=members,filter='data')
+            tar.extractall(unpack,members=safe_members(members))
         roots=list(unpack.iterdir())
         if len(roots)!=1 or not (roots[0]/'include/mbedtls/ssl.h').is_file():raise ValueError('Unexpected dependency layout')
         source=roots[0]
