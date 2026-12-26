@@ -662,7 +662,7 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
         dst->fill(dst->ctx, 2, 2, 4, 8, tcol);
         fw_text_draw(dst, 9, 2, titles[board], tcol, 1);
         if (board == FW_HA_ENERGY && snap.water_valid) {
-            char wbuf[24];
+            char wbuf[36];
             std::snprintf(wbuf, sizeof wbuf, "%s:%s", snap.water_lbl, snap.water_temp);
             int x = Width - 6 * (int)std::strlen(wbuf) - 2;
             fw_text_draw(dst, x > 62 ? x : 62, 2, wbuf, FwRgb{100, 220, 255}, 1);

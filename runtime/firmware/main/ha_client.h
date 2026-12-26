@@ -21,7 +21,7 @@ typedef struct {
     bool board_valid[FW_HA_BOARDS]; /* enabled and at least one value */
     char yt_subs[24];           /* formatted, e.g. "85,4 mil" */
     bool yt_valid;
-    char water_temp[16];        /* formatted, e.g. "55.5C" */
+    char water_temp[24];        /* formatted, e.g. "55.5C" */
     char water_lbl[12];
     bool water_valid;
     uint32_t last_ok_ms;        /* tick ms of the last successful fetch */
