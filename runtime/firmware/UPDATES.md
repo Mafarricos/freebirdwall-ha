@@ -167,7 +167,7 @@ release image in `docs/firmware/freebirdwall-<sha12>.bin` and writes
 | `built` | its build time, `YYYY-MM-DDTHH:MM:SS` (from the app description) |
 | `size`, `sha256` | the image file |
 | `desc_at` | the empty descriptor's offset |
-| `path` | the image on `mrsco.github.io`, under `/freebirdwall/firmware/` |
+| `path` | the image on `mafarricos.github.io`, under `/freebirdwall-ha/firmware/` |
 | `sig` | base64 DER ECDSA P-256 / SHA-256 over `freebirdwall-update-1\nversion=…\nbuilt=…\nsize=…\nsha256=…\ndesc_at=…\npath=…\n` (`shared/owner_release.c`) |
 
 The private key is `keys/update-signing.pem` in the main checkout,
@@ -185,7 +185,8 @@ do not fit the 48 KiB arena). The signature must verify against
 running image's own build time, so a newer local build is never replaced.
 
 **Installing** (the dashboard's **Install update**, or by itself when
-`owned_config.auto_update` is on, the default; an image whose install failed
+`owned_config.auto_update` is explicitly on -- off by default in this fork;
+an image whose install failed
 is retried by itself only a day later). Needs a keyed running image (every
 installer and desk install is): the wall's own key goes into the new image.
 
@@ -211,6 +212,59 @@ two it takes. The log records versions, stages and byte counts.
 throwaway key and checks it with the wall's own code on the desktop (the
 signed text and the source-built TLS library's ECDSA verifier), including
 that every changed field fails.
+
+## This fork's own OTA
+
+This fork does **not** take upstream updates: `main/web_update.cpp` points
+at `https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json`
+(this repository, served by GitHub Pages from `docs/`), `auto_update` is
+off by default, and `main/update_key.h` is an all-zero placeholder until
+the owner generates the fork's key -- every manifest fails verification
+until then (fail closed). The upstream signed manifest that used to sit in
+`docs/firmware/latest.json` was replaced by a placeholder note.
+
+To switch OTA on, in this order:
+
+1. **Key (owner, once).** `py installer/tools/release_update.py newkey`
+   writes the private key to `keys/update-signing.pem` (git-ignored;
+   back it up offline, never commit it -- whoever has it can sign
+   firmware the wall installs) and rewrites `main/update_key.h` with the
+   public half (`FW_UPDATE_KEY_CONFIGURED 1`). Commit only the header.
+2. **Build + publish.** Build the keepable image (README), then
+   `py installer/tools/release_update.py publish` writes
+   `docs/firmware/latest.json` + `docs/firmware/freebirdwall-<sha12>.bin`
+   (and removes older images). Commit those. Publish *before* the manual
+   install below, so the wall never sees an older `built` than its own.
+   Mind the build machine's clock: `built` is the only "newer" test.
+3. **Make the repository public and enable Pages (owner, in GitHub).**
+   Repository **Settings > General > Danger Zone > Change visibility >
+   Public**, then **Settings > Pages > Build and deployment**: Source
+   **Deploy from a branch**, branch **main**, folder **/docs**, Save.
+   That is what creates the `mafarricos.github.io/freebirdwall-ha/` URL
+   in the same shape the upstream uses (`<owner>.github.io/<repo>/...`);
+   nothing in the code needs the URL "activated" beyond this. Wait for
+   the Pages deployment to finish (Actions tab / the URL answering).
+4. **Verify from outside** before trusting it:
+   `curl -I https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json`
+   (200, HTTPS) and a ranged request against the `.bin` path in the
+   manifest: `curl -H "Range: bytes=0-1023" -o /dev/null -D - <bin-url>`
+   must answer **206** with `Content-Range` (the wall downloads in
+   128 KiB ranges and refuses anything else). GitHub Pages serves both.
+5. **First install is manual** (desk upload or USB installer): firmware
+   built before step 1 only trusts the placeholder/upstream key, so it
+   cannot take the first fork OTA -- the chicken-and-egg. Install the
+   step-2 image once by hand; from then on **Device > Firmware > Check
+   now** finds newer signed manifests, and turning `auto_update` on in
+   the dashboard makes it install them by itself.
+6. **Rollback.** A crash before the healthy-minute self-confirm rolls
+   back automatically. A bad release that confirms cannot be undone by
+   republishing the old binary (its `built` is older and is refused):
+   rebuild the old code with a fresh timestamp and publish that, or use
+   the desk/USB.
+
+Note: publishing makes the `.bin` (and the whole repo, once public)
+readable by anyone, including the personal HA defaults compiled in
+(`main/ha_config.cpp`). No token or device key is in the image.
 
 ## Verification
 

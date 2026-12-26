@@ -1,11 +1,3 @@
 {
- "v": 1,
- "project": "freebirdwall",
- "version": "20c3992",
- "built": "2026-12-12T13:40:14",
- "size": 1451184,
- "sha256": "793d66ccf8b717295e37519195a5a1e2e650ae4dbd2082b0964a7cbdeecd9a70",
- "desc_at": 16644,
- "path": "/freebirdwall/firmware/freebirdwall-793d66ccf8b7.bin",
- "sig": "MEUCICMh/+n6ltxoINzLfonqXFBaynKJN0MTPVUOlBPbHzKeAiEAqERVvUblB3Keh8hIVB0Wr+uOXin0aLLLgaV1alk8ykw="
+ "note": "Placeholder. The upstream signed manifest that used to be here was removed so GitHub Pages never serves it for this fork. Run installer/tools/release_update.py publish (after newkey + a keepable build) to write the real signed manifest and image here. See runtime/firmware/UPDATES.md, This fork's own OTA."
 }

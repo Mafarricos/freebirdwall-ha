@@ -4,7 +4,7 @@
     py installer/tools/publish_site.py
 
 Copies installer/dist/freebirdwall-installer.html to docs/install/index.html
-(the page at https://mrsco.github.io/freebirdwall/install/) and
+(the page at https://mafarricos.github.io/freebirdwall-ha/install/) and
 docs/freebirdwall-installer.html (the same page, to save and use offline).
 docs/index.html is the hand-written home page and is left alone. The page carries the unpackaged
 firmware only; each wall gets its own key in the browser. If the desk's

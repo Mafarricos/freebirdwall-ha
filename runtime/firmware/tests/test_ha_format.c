@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../main/ha_format.h"
+#include "../main/ha_config.h"
 
 static void value(const char *state, const char *unit, const char *want) {
     char out[24];
@@ -57,6 +58,54 @@ int main(void) {
     assert(fw_ha_format_subs("1234567", out, sizeof out) && !strcmp(out, "1,23 M"));
     assert(fw_ha_format_subs("999", out, sizeof out) && !strcmp(out, "999"));
     assert(!fw_ha_format_subs("", out, sizeof out));
+    /* Broken sensors are unavailable, not numbers. */
+    assert(!fw_ha_format_value("nan", "W", 1798000000, out, sizeof out));
+    assert(!fw_ha_format_value("inf", "W", 1798000000, out, sizeof out));
+    value("0x10", "W", "0x10");
+    value("123456789", "W", "123MW");
+    value("12345", "W", "12kW");
+    value("Running", "", "LAVAR");
+    value("rinse", "", "ENXAG");
+    /* JSON depth guard (cJSON recurses per level). */
+    assert(fw_ha_json_depth_ok("[{\"s\":\"x\"}]", 32));
+    assert(fw_ha_json_depth_ok("{\"s\":\"[[[[\"}", 32));   /* in a string */
+    char deep[128];
+    memset(deep, '[', 64); memset(deep + 64, ']', 64); deep[128 - 1] = '\0';
+    deep[127] = ']';
+    assert(!fw_ha_json_depth_ok(deep, 32));
+    assert(!fw_ha_json_depth_ok("[}", 32));
+    assert(!fw_ha_json_depth_ok("\"unterminated", 32));
+    /* URL encoding: no query injection through the channel id. */
+    char enc[64];
+    assert(fw_ha_url_encode("UCabc-123_~", enc, sizeof enc) && !strcmp(enc, "UCabc-123_~"));
+    assert(fw_ha_url_encode("a&part=snippet b", enc, sizeof enc) &&
+           !strcmp(enc, "a%26part%3Dsnippet%20b"));
+    assert(!fw_ha_url_encode("abcdef", enc, 4));
+    /* Per-board freshness, including tick wrap. */
+    assert(fw_ha_board_fresh(1000, 2000, 300000));
+    assert(!fw_ha_board_fresh(1000, 1000 + 300000, 300000));
+    assert(!fw_ha_board_fresh(0, 2000, 300000));
+    assert(fw_ha_board_fresh(0xFFFFFF00u, 0x100u, 300000));
+    /* ISO: real calendar dates and a mandatory offset. */
+    assert(!fw_ha_parse_iso8601("2026-02-31T01:00:00Z", &epoch));
+    assert(!fw_ha_parse_iso8601("2026-12-24T01:23:45", &epoch));
+    assert(!fw_ha_parse_iso8601("2026-12-24T01:23:45+99:99", &epoch));
+    /* Config sanitize: a blob full of 0xFF cannot walk out of the struct. */
+    fw_ha_config_t cfg;
+    memset(&cfg, 0xFF, sizeof cfg);
+    fw_ha_config_sanitize(&cfg);
+    assert(strlen(cfg.ha_url) == sizeof cfg.ha_url - 1);
+    assert(strlen(cfg.ha_token) == sizeof cfg.ha_token - 1);
+    assert(strlen(cfg.e_id[5]) == sizeof cfg.e_id[5] - 1);
+    assert(cfg.en_energy == true && cfg.en_youtube == true);
+    memset(&cfg, 0, sizeof cfg);
+    strcpy(cfg.ha_url, "http://192.168.1.35:8123///");
+    fw_ha_config_sanitize(&cfg);
+    assert(!strcmp(cfg.ha_url, "http://192.168.1.35:8123"));
+    /* UTF-8 is not split at the cut. */
+    char small[5];
+    fw_ha_copy_text(small, sizeof small, "abc\xc3\xa9x");
+    assert(strlen(small) == 3 && !strcmp(small, "abc"));
     puts("test_ha_format ok");
     return 0;
 }

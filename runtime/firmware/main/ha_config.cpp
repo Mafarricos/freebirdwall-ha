@@ -67,9 +67,8 @@ void fw_ha_config_load(fw_ha_config_t *out) {
         nvs_get_blob(h, "cfg", out, &sz);
         nvs_close(h);
     }
-    /* "http://host:8123/" would make every request path "//api/...". */
-    size_t n = strlen(out->ha_url);
-    while (n > 0 && out->ha_url[n - 1] == '/') out->ha_url[--n] = '\0';
+    /* Whatever the blob held, strings are terminated before any use. */
+    fw_ha_config_sanitize(out);
 }
 
 bool fw_ha_config_erase(void) {

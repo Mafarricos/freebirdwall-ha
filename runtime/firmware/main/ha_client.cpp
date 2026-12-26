@@ -1,6 +1,7 @@
 /* Home Assistant boards + YouTube counter (HA.md).
  *
- * One task polls HA every 20 s: a single /api/template request renders
+ * One task polls HA every 20 s (backing off to 5 min while HA keeps
+ * failing): a single /api/template request renders
  * every entity's state and unit, with a per-entity /api/states fallback
  * when the template request fails. Values are formatted for the panel
  * here (ha_format.h); display.cpp only draws the snapshot. A failed
@@ -33,15 +34,27 @@ static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 /* ------------------------------------------------------------ HTTP */
 
 struct HttpBody {
-    char *buf;                  /* heap, NUL-terminated */
-    size_t len, cap;
+    char *buf;                  /* heap, NUL-terminated, grown on demand */
+    size_t len, cap, max_cap;
     bool overflow;
+    uint32_t deadline_ms;       /* total budget, not per socket operation */
 };
 
 static esp_err_t http_event(esp_http_client_event_t *evt) {
     if (evt->event_id != HTTP_EVENT_ON_DATA || !evt->data_len) return ESP_OK;
     HttpBody *b = (HttpBody *)evt->user_data;
-    if (b->len + (size_t)evt->data_len >= b->cap) { b->overflow = true; return ESP_OK; }
+    if ((int32_t)(now_ms() - b->deadline_ms) > 0) return ESP_FAIL;  /* slow drip: abort */
+    size_t need = b->len + (size_t)evt->data_len + 1;
+    if (need > b->max_cap) { b->overflow = true; return ESP_OK; }
+    if (need > b->cap) {
+        size_t cap = b->cap ? b->cap : 1024;
+        while (cap < need) cap *= 2;
+        if (cap > b->max_cap) cap = b->max_cap;
+        char *grown = (char *)realloc(b->buf, cap);
+        if (!grown) { b->overflow = true; return ESP_FAIL; }
+        b->buf = grown;
+        b->cap = cap;
+    }
     memcpy(b->buf + b->len, evt->data, (size_t)evt->data_len);
     b->len += (size_t)evt->data_len;
     b->buf[b->len] = '\0';
@@ -52,24 +65,27 @@ static esp_err_t http_event(esp_http_client_event_t *evt) {
  * *body_out is malloc'd (caller frees) when the answer fit. Chunked
  * answers and long attribute lists are fine: the body is collected by
  * event, not sized from Content-Length. */
+/* max_cap bounds the answer (template/YouTube answers are ~1-2 KiB;
+ * a single state with attributes gets more). The buffer only grows to
+ * what actually arrives: the wall's heap low-water mark is ~13 KiB, so
+ * a fixed 16 KiB body per request was the bug, not the answer size. */
 static int http_request(const char *url, const char *bearer, const char *api_key,
-                        const char *post_body, char **body_out) {
+                        const char *post_body, char **body_out, size_t max_cap) {
     *body_out = NULL;
     HttpBody body = {};
-    body.cap = 16384;
-    body.buf = (char *)malloc(body.cap);
-    if (!body.buf) return -1;
-    body.buf[0] = '\0';
+    body.max_cap = max_cap;
+    body.deadline_ms = now_ms() + 8000;
 
     esp_http_client_config_t cfg = {};
     cfg.url = url;
-    cfg.timeout_ms = 5000;
+    cfg.timeout_ms = 3000;   /* per operation; deadline_ms bounds the whole request */
     cfg.event_handler = http_event;
     cfg.user_data = &body;
     cfg.crt_bundle_attach = esp_crt_bundle_attach;   /* verify HTTPS (YouTube) */
     if (post_body) cfg.method = HTTP_METHOD_POST;
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
     if (!client) { free(body.buf); return -1; }
+    if (!body.buf) { body.buf = (char *)malloc(1); if (body.buf) body.buf[0] = '\0'; }
     if (bearer && bearer[0]) {
         char auth[280];
         snprintf(auth, sizeof auth, "Bearer %s", bearer);
@@ -89,6 +105,7 @@ static int http_request(const char *url, const char *bearer, const char *api_key
         free(body.buf);
         return status;
     }
+    if (!body.buf) { body.buf = (char *)malloc(1); if (body.buf) body.buf[0] = '\0'; }
     *body_out = body.buf;
     return status;
 }
@@ -101,6 +118,8 @@ struct Slot {
     fw_ha_item_t *item;
     const char *id;
     const char *label;
+    int board;                  /* FW_HA_* for per-board staleness */
+    bool answered;              /* HA gave a state for this slot this cycle */
 };
 
 /* Entity ids go into a Jinja template: only HA's own charset may pass. */
@@ -151,10 +170,11 @@ static bool fetch_template(const fw_ha_config_t *cfg, Slot *slots, int count,
     char url[160];
     snprintf(url, sizeof url, "%s/api/template", cfg->ha_url);
     char *body = NULL;
-    int status = http_request(url, cfg->ha_token, NULL, req_txt, &body);
+    int status = http_request(url, cfg->ha_token, NULL, req_txt, &body, 4096);
     free(req_txt);
     *status_out = status;
     if (!body) return false;
+    if (!fw_ha_json_depth_ok(body, 32)) { free(body); return false; }
     cJSON *root = cJSON_Parse(body);
     free(body);
     if (!cJSON_IsArray(root) || cJSON_GetArraySize(root) != count) {
@@ -168,6 +188,7 @@ static bool fetch_template(const fw_ha_config_t *cfg, Slot *slots, int count,
         if (cJSON_IsString(st)) {
             apply_state(&slots[i], st->valuestring,
                         cJSON_IsString(un) ? un->valuestring : "");
+            slots[i].answered = true;
             (*answered)++;
         }
     }
@@ -180,9 +201,10 @@ static void fetch_one(const fw_ha_config_t *cfg, Slot *slot, int *answered,
     char url[224];
     snprintf(url, sizeof url, "%s/api/states/%s", cfg->ha_url, slot->id);
     char *body = NULL;
-    int status = http_request(url, cfg->ha_token, NULL, NULL, &body);
+    int status = http_request(url, cfg->ha_token, NULL, NULL, &body, 8192);
     *status_out = status;
     if (!body) return;
+    if (!fw_ha_json_depth_ok(body, 32)) { free(body); return; }
     cJSON *root = cJSON_Parse(body);
     free(body);
     if (!root) return;
@@ -191,6 +213,7 @@ static void fetch_one(const fw_ha_config_t *cfg, Slot *slot, int *answered,
     cJSON *un = attrs ? cJSON_GetObjectItem(attrs, "unit_of_measurement") : NULL;
     if (cJSON_IsString(st)) {
         apply_state(slot, st->valuestring, cJSON_IsString(un) ? un->valuestring : "");
+        slot->answered = true;
         (*answered)++;
     }
     cJSON_Delete(root);
@@ -200,19 +223,22 @@ static void fetch_one(const fw_ha_config_t *cfg, Slot *slot, int *answered,
 
 static bool fetch_youtube(const fw_ha_config_t *cfg, fw_ha_snapshot_t *next) {
     if (!cfg->yt_channel[0] || !cfg->yt_key[0]) return false;
-    char url[192];
-    /* The key travels in a header, not in the URL. */
+    char channel[160];
+    if (!fw_ha_url_encode(cfg->yt_channel, channel, sizeof channel)) return false;
+    char url[320];
+    /* The key travels in a header, not in the URL; the channel id is
+     * percent-encoded so it cannot inject query parameters. */
     snprintf(url, sizeof url,
              "https://www.googleapis.com/youtube/v3/channels?part=statistics&id=%s",
-             cfg->yt_channel);
+             channel);
     char *body = NULL;
-    int status = http_request(url, NULL, cfg->yt_key, NULL, &body);
+    int status = http_request(url, NULL, cfg->yt_key, NULL, &body, 4096);
     if (!body) {
         ESP_LOGW(TAG, "youtube fetch failed (status %d)", status);
         return false;
     }
     bool ok = false;
-    cJSON *root = cJSON_Parse(body);
+    cJSON *root = fw_ha_json_depth_ok(body, 32) ? cJSON_Parse(body) : NULL;
     free(body);
     if (root) {
         cJSON *items = cJSON_GetObjectItem(root, "items");
@@ -223,7 +249,10 @@ static bool fetch_youtube(const fw_ha_config_t *cfg, fw_ha_snapshot_t *next) {
             ok = fw_ha_format_subs(subs->valuestring, next->yt_subs, sizeof next->yt_subs);
         cJSON_Delete(root);
     }
-    if (ok) next->yt_valid = true;
+    if (ok) {
+        next->yt_valid = true;
+        next->board_last_ok_ms[FW_HA_YOUTUBE] = now_ms();
+    }
     return ok;
 }
 
@@ -250,7 +279,11 @@ static void ha_task(void *arg) {
         vTaskDelete(NULL);
         return;
     }
-    int cycle = 0;
+    int failures = 0;           /* consecutive failed HA cycles: backoff */
+    uint32_t next_yt_ms = 0;    /* 0: fetch YouTube at the first chance */
+    char prev_yt_channel[sizeof cfg->yt_channel] = "";
+    char prev_yt_key[sizeof cfg->yt_key] = "";
+    bool prev_en_youtube = false;
     for (;;) {
         fw_ha_config_load(cfg);
         if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(100)) == pdTRUE) {
@@ -275,19 +308,36 @@ static void ha_task(void *arg) {
                     boards[b].items[i].valid = false;
                     continue;
                 }
-                slots[count++] = {&boards[b].items[i], boards[b].ids[i], boards[b].lbls[i]};
+                slots[count++] = {&boards[b].items[i], boards[b].ids[i], boards[b].lbls[i], b, false};
             }
         }
         bool want_water = cfg->en_energy && entity_id_ok(cfg->water_id);
-        if (want_water) slots[count++] = {&water, cfg->water_id, cfg->water_lbl};
+        if (want_water) slots[count++] = {&water, cfg->water_id, cfg->water_lbl, FW_HA_ENERGY, false};
         else next->water_valid = false;
 
         int answered = 0, status = 0;
+        bool auth_failed = false;
         if (count && cfg->ha_url[0] && cfg->ha_token[0]) {
             if (!fetch_template(cfg, slots, count, &answered, &status)) {
-                answered = 0;
-                for (int i = 0; i < count; ++i) fetch_one(cfg, &slots[i], &answered, &status);
+                /* Fall back per entity only when HA answered but the
+                 * template route is the problem. Unreachable (-1),
+                 * auth (401/403) and rate-limit (429) would just turn
+                 * one failure into 19, every cycle, forever. */
+                auth_failed = status == 401 || status == 403;
+                if (status != -1 && !auth_failed && status != 429) {
+                    answered = 0;
+                    uint32_t until = now_ms() + 15000;   /* whole-cycle budget */
+                    for (int i = 0; i < count && (int32_t)(now_ms() - until) < 0; ++i)
+                        fetch_one(cfg, &slots[i], &answered, &status);
+                }
             }
+        }
+        /* Per-board freshness: a board only stays fresh on its own answers. */
+        for (int b = 0; b < 3; ++b) {
+            bool board_answered = false;
+            for (int i = 0; i < count; ++i)
+                if (slots[i].board == b && slots[i].answered) board_answered = true;
+            if (board_answered) next->board_last_ok_ms[b] = now_ms();
         }
         if (count && answered < count)
             ESP_LOGW(TAG, "HA answered %d/%d entities (last status %d)",
@@ -297,15 +347,36 @@ static void ha_task(void *arg) {
             snprintf(next->water_temp, sizeof next->water_temp, "%s", water.value);
             snprintf(next->water_lbl, sizeof next->water_lbl, "%s", cfg->water_lbl);
             next->water_valid = true;
-        } else if (want_water && answered > 0) {
-            next->water_valid = false;  /* HA answered: the sensor is gone */
+        } else if (want_water && count > 0 && slots[count - 1].answered) {
+            next->water_valid = false;  /* HA answered for water: it is gone */
         }
 
+        /* YouTube: fetch when enabled/changed, then every ~15 min by
+         * the clock (not by HA cycle count, which backoff stretches).
+         * A changed channel/key drops the old count at once. TLS needs
+         * the wall clock, so before SNTP sync retry in a minute. */
         if (!cfg->en_youtube) {
             next->yt_valid = false;
-        } else if (cycle % 45 == 0) {   /* every ~15 min: quota-friendly */
-            fetch_youtube(cfg, next);
+            next->board_last_ok_ms[FW_HA_YOUTUBE] = 0;
+        } else {
+            if (!prev_en_youtube || strcmp(prev_yt_channel, cfg->yt_channel) ||
+                strcmp(prev_yt_key, cfg->yt_key)) {
+                next->yt_valid = false;
+                next->board_last_ok_ms[FW_HA_YOUTUBE] = 0;
+                next_yt_ms = 0;
+            }
+            if (!next_yt_ms || (int32_t)(now_ms() - next_yt_ms) >= 0) {
+                if (time(nullptr) < 1700000000) {
+                    next_yt_ms = now_ms() + 60000;
+                } else {
+                    fetch_youtube(cfg, next);
+                    next_yt_ms = now_ms() + 15 * 60000;
+                }
+            }
         }
+        prev_en_youtube = cfg->en_youtube;
+        snprintf(prev_yt_channel, sizeof prev_yt_channel, "%s", cfg->yt_channel);
+        snprintf(prev_yt_key, sizeof prev_yt_key, "%s", cfg->yt_key);
         next->board_valid[FW_HA_ENERGY] = cfg->en_energy && any_valid(next->energy);
         next->board_valid[FW_HA_GARDEN] = cfg->en_weather && any_valid(next->weather);
         next->board_valid[FW_HA_MACHINES] = cfg->en_machines && any_valid(next->machines);
@@ -315,8 +386,21 @@ static void ha_task(void *arg) {
             s_snap = *next;
             xSemaphoreGive(s_lock);
         }
-        cycle++;
-        vTaskDelay(pdMS_TO_TICKS(20000));
+        /* Backoff: 20 s healthy, doubling to 5 min while HA fails
+         * (auth failure goes straight to 5 min: it will not heal). */
+        uint32_t delay_ms = 20000;
+        if (count && cfg->ha_url[0] && cfg->ha_token[0] && answered == 0) {
+            if (auth_failed) failures = 5;
+            else if (failures < 5) failures++;
+            delay_ms = 20000u << failures;
+            if (delay_ms > 300000) delay_ms = 300000;
+        } else {
+            failures = 0;
+        }
+        ESP_LOGD(TAG, "stack high-water %u B, next poll in %u ms",
+                 (unsigned)uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t),
+                 (unsigned)delay_ms);
+        vTaskDelay(pdMS_TO_TICKS(delay_ms));
     }
 }
 
@@ -346,6 +430,8 @@ void fw_ha_get_snapshot(fw_ha_snapshot_t *out) {
 bool fw_ha_board_ready(const fw_ha_snapshot_t *snap, int board, uint32_t now) {
     if (!snap || board < 0 || board >= FW_HA_BOARDS || !snap->board_valid[board])
         return false;
-    if (board == FW_HA_YOUTUBE) return true;    /* a count does not go stale */
-    return snap->last_ok_ms && (int32_t)(now - snap->last_ok_ms) < 300000;
+    /* Per board, and YouTube expires too (1 h): a count from a channel
+     * that stopped answering is not shown forever. */
+    uint32_t max_age = board == FW_HA_YOUTUBE ? 3600000 : 300000;
+    return fw_ha_board_fresh(snap->board_last_ok_ms[board], now, max_age);
 }
