@@ -13,7 +13,7 @@ extern "C" {
 #include "owner_pack.h"
 #include "owner_release.h"
 }
-#include "pages_root.h"         /* ISRG Root X1 + Root YR: mrsco.github.io */
+#include "pages_root.h"         /* ISRG Root X1 + Root YR: *.github.io */
 #include "update_key.h"         /* the project's update key, public half */
 #include "owner_update.h"
 #include "owner_descriptor.h"
@@ -29,9 +29,13 @@ using namespace flightwall;
 
 namespace {
 
-constexpr const char *Host = "mrsco.github.io";
-constexpr const char *ManifestPath = "/freebirdwall/firmware/latest.json";
-constexpr const char *PathPrefix = "/freebirdwall/firmware/";
+/* This fork's own OTA site (UPDATES.md "This fork's own OTA"): the
+ * repository itself, served by GitHub Pages from docs/. Never point
+ * this back at the upstream site: a signed upstream release would
+ * replace this firmware and remove the Home Assistant boards. */
+constexpr const char *Host = "mafarricos.github.io";
+constexpr const char *ManifestPath = "/freebirdwall-ha/firmware/latest.json";
+constexpr const char *PathPrefix = "/freebirdwall-ha/firmware/";
 constexpr uint32_t Piece = 128 * 1024;
 constexpr uint32_t FirstCheckMs = 3 * 60000;
 constexpr uint32_t EveryMs = 6u * 3600 * 1000;
@@ -103,11 +107,11 @@ bool newer_locked(){
 bool auto_update_on(){
     uint32_t rev;
     char *doc = fw_store_settings(&rev);
-    bool on = true;                                 /* default: on */
+    bool on = false;                                /* default: off (fork OTA) */
     if (doc) {
         cJSON *root = cJSON_Parse(doc);
         cJSON *owned = root ? cJSON_GetObjectItemCaseSensitive(root, "owned_config") : nullptr;
-        on = !cJSON_IsFalse(owned ? cJSON_GetObjectItemCaseSensitive(owned, "auto_update") : nullptr);
+        on = cJSON_IsTrue(owned ? cJSON_GetObjectItemCaseSensitive(owned, "auto_update") : nullptr);
         cJSON_Delete(root);
         std::free(doc);
     }
@@ -172,6 +176,13 @@ struct BodyStream {
 
 /* Fetches latest.json and keeps it in s_m only when its signature verifies. */
 bool check(){
+#if !FW_UPDATE_KEY_CONFIGURED
+    /* No signing key yet (update_key.h placeholder): fail closed and
+     * say so, instead of fetching a manifest we can never verify. */
+    s_state = "failed";
+    s_error = "update key not configured yet";
+    return false;
+#else
     DynamicJsonDocument doc(1536);
     unsigned status;
     uint32_t retry;
@@ -237,6 +248,7 @@ bool check(){
     std::free(m);
     report(ok ? "checked" : "check_failed", ok ? s_m.built : s_error);
     return ok;
+#endif
 }
 
 int write_out(void *, const unsigned char *bytes, size_t n){

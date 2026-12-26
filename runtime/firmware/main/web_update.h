@@ -2,7 +2,7 @@
 #define FLIGHTWALL_WEB_UPDATE_H
 /* Firmware updates from the website (UPDATES.md "Updates from the website").
  *
- * The wall reads https://mrsco.github.io/freebirdwall/firmware/latest.json:
+ * The wall reads https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json:
  * one image, its size, SHA-256, where its key goes and when it was built,
  * signed with the project's update key (ECDSA P-256; the public half is
  * update_key.h). It offers the image only when the signature verifies and

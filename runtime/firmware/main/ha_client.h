@@ -24,7 +24,8 @@ typedef struct {
     char water_temp[24];        /* formatted, e.g. "55.5C" */
     char water_lbl[12];
     bool water_valid;
-    uint32_t last_ok_ms;        /* tick ms of the last successful fetch */
+    uint32_t last_ok_ms;        /* tick ms of the last successful fetch (any board) */
+    uint32_t board_last_ok_ms[FW_HA_BOARDS]; /* per board: staleness is per board */
 } fw_ha_snapshot_t;
 
 void fw_ha_client_start(void);

@@ -28,7 +28,7 @@ nav::-webkit-scrollbar{display:none}
 nav .tabs{display:flex;gap:8px;padding:0 16px;width:max-content}
 nav button{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:8px 16px;cursor:pointer;font-weight:600;font-size:15px}
 nav button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-@media (max-width:600px){nav{position:static;overflow:visible}nav .tabs{display:grid;grid-template-columns:repeat(4,1fr);width:auto}nav button{padding:9px 2px;font-size:14px}}
+@media (max-width:600px){nav{position:static;overflow:visible}nav .tabs{display:grid;grid-template-columns:repeat(5,1fr);width:auto}nav button{padding:9px 2px;font-size:14px}}
 .chart{width:100%;height:auto;display:block;margin-top:6px}
 .chart text{fill:var(--dim);font-size:10px;font-family:inherit}
 .big{font-size:34px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -202,30 +202,6 @@ details.adv[open] summary{margin-bottom:8px}
 
 <nav id="nav" class="hidden" aria-label="Settings sections"><div class="tabs" role="tablist"></div></nav>
 <main id="main"></main>
-<section class="card hidden" id="ha-card" style="margin:14px 0">
-<h2>Home Assistant &amp; YouTube</h2>
-<p class="sub">Quadros Energia, Jardim e Máquinas na rotação dos voos e sem voos. O token e a chave nunca voltam do painel: deixar vazio mantém os guardados.</p>
-<div style="display:grid;gap:8px">
-<label>HA URL <input id="ha_url" style="width:100%" placeholder="http://192.168.1.35:8123"></label>
-<label>HA Token <input id="ha_token" type="password" style="width:100%" autocomplete="off"></label>
-<div style="display:flex;gap:12px;flex-wrap:wrap">
-<label><input type="checkbox" id="en_energy"> Energia</label>
-<label><input type="checkbox" id="en_weather"> Jardim</label>
-<label><input type="checkbox" id="en_machines"> Máquinas</label>
-<label><input type="checkbox" id="en_youtube"> YouTube</label>
-</div>
-<details><summary>Entidades (rótulo / entity_id) &amp; YouTube</summary>
-<div id="ha-entities" style="display:grid;gap:6px;margin-top:8px"></div>
-<div style="display:grid;gap:6px;margin-top:8px">
-<label>Água (rótulo / entity_id) <input id="water_lbl" size="5" maxlength="11"> <input id="water_id" style="width:70%"></label>
-<label>YouTube Channel ID <input id="yt_channel" style="width:100%"></label>
-<label>YouTube API Key <input id="yt_key" type="password" style="width:100%" autocomplete="off"></label>
-</div>
-</details>
-<div><button class="btn primary" id="ha-save" type="button">Guardar HA &amp; YouTube</button>
-<span id="ha_msg" style="font-size:12px"></span></div>
-</div>
-</section>
 </div>
 
 <div id="bar" role="region" aria-label="Unsaved changes"><div class="in"><span>Unsaved changes</span>
@@ -297,7 +273,7 @@ function finish(){var c=$('#si-code').value,go=$('#si-go');if(go.disabled)return
  .then(function(){go.disabled=false})}
 
 /* ------------------------------------------------------------ tabs */
-var TABS=[['display','Display'],['clock','Clock'],['flights','Flights'],['airports','Airports'],['sync','Sync'],['stats','Stats'],['games','Games'],['device','Device']];
+var TABS=[['display','Display'],['clock','Clock'],['flights','Flights'],['airports','Airports'],['sync','Sync'],['stats','Stats'],['games','Games'],['ha','Home Assistant'],['youtube','YouTube'],['device','Device']];
 function nav(){$('#nav .tabs').innerHTML=TABS.map(function(x){return '<button type="button" role="tab" data-tab="'+x[0]+'" aria-selected="'+(st.tab===x[0])+'">'+x[1]+'</button>'}).join('');
  $$('#nav button').forEach(function(b){b.onclick=function(){st.tab=b.dataset.tab;store('fwtab',st.tab);nav();render();window.scrollTo(0,0)}})}
 
@@ -682,9 +658,9 @@ function viewDevice(){return '<div class="grid two">'+
  card('Signed in','',
   '<p class="note" style="margin-top:4px">Up to four browsers can be signed in. The oldest is signed out when a fifth signs in.</p>'+
   '<div class="btns"><button type="button" class="btn" id="signout">Sign out this browser</button><button type="button" class="btn danger" id="signout-all">Sign out everywhere</button></div>')+
- card('Firmware','New FreeBirdWall versions come from the project\u2019s website. The wall checks every few hours, and only installs firmware signed by the project. If a new version does not start properly, the wall goes back to this one by itself.',
+ card('Firmware','Updates for this fork come from mafarricos.github.io/freebirdwall-ha and are only installed when signed by this fork\u2019s own key. Automatic install is off unless you turn it on. If a new version does not start properly, the wall goes back to this one by itself.',
   '<p class="note" id="fw-state" style="margin-top:4px">Checking\u2026</p>'+
-  sw('owned_config.auto_update',true,'Install updates automatically')+
+  sw('owned_config.auto_update',false,'Install updates automatically')+
   '<div class="btns"><button type="button" class="btn small" id="fw-check">Check now</button><button type="button" class="btn small" id="fw-install" hidden>Install update</button></div>')+
  card('Give this wall away','Erases your Wi\u2011Fi networks, settings, home area, sign-ins, Sync flights, airport names, FlightAware key and stats, then restarts. The wall then shows its setup QR code, ready for the new owner to join their own Wi\u2011Fi. FreeBirdWall stays installed.',
   '<div class="btns"><button type="button" class="btn danger" id="factory-reset">Factory reset</button></div>'+
@@ -1585,10 +1561,10 @@ function importView(){var list=st.syncImport;
    (x.leg.type!=='operating'?' · '+x.leg.type:'')+(x.leg.canceled?' · canceled':'')+'</small></label><label class="sw"><input type="checkbox" id="imp'+i+'" data-imp="'+i+'"'+(x.take?' checked':'')+(x.why&&x.why!=='already over'?' disabled':'')+'><span></span></label></div>'}).join('')+
   '<div class="btns"><button type="button" class="btn primary" id="imp-add">Add the ticked flights</button><button type="button" class="btn" id="imp-cancel">Cancel</button></div></div>'}
 function syncLoad(){if(!key)return;api('/api/sync').then(function(j){st.sync=j;st.syncWork=clone(j);changed();if(st.tab==='sync')render()}).catch(function(){})}
-var VIEWS={display:viewDisplay,clock:viewClock,flights:viewFlights,airports:viewAirports,sync:viewSync,stats:viewStats,games:viewGames,device:viewDevice};
+var VIEWS={display:viewDisplay,clock:viewClock,flights:viewFlights,airports:viewAirports,sync:viewSync,stats:viewStats,games:viewGames,ha:viewHA,youtube:viewYouTube,device:viewDevice};
 function render(){var m=$('#main'),y=window.scrollY;
  if(!(key&&st.doc)){m.innerHTML=viewGames();gamesWire();return}
- m.innerHTML=(VIEWS[st.tab]||viewDisplay)();wire(m);pvMount(m);gamesWire();statsLoad();window.scrollTo(0,y)}
+ m.innerHTML=(VIEWS[st.tab]||viewDisplay)();wire(m);haWire();pvMount(m);gamesWire();statsLoad();window.scrollTo(0,y)}
 function changed(){st.dirty=!same(st.work,st.base)||!same(st.aliasWork,st.aliases.aliases)||!!(st.sync&&!same(st.syncWork,st.sync));$('#bar').classList.toggle('show',st.dirty);pvSync()}
 function clearBad(el){var f=el.closest('.bad');if(f)f.classList.remove('bad')}
 
@@ -1760,42 +1736,74 @@ var retryTimer=0;
 function load(){clearTimeout(retryTimer);if(!key){show();return}
  api('/api/settings').then(function(j){loaded(j);haLoad()}).catch(function(e){if(e.status!==401&&key)retryTimer=setTimeout(load,3000);show()})}
 function show(){var signed=!!(key&&st.doc),waiting=!!key&&!st.doc;
- $('#signin').classList.toggle('hidden',signed||waiting);$('#wait').classList.toggle('hidden',!waiting);$('#nav').classList.toggle('hidden',!signed);$('#ha-card').classList.toggle('hidden',!signed);
+ $('#signin').classList.toggle('hidden',signed||waiting);$('#wait').classList.toggle('hidden',!waiting);$('#nav').classList.toggle('hidden',!signed);
  if(!signed&&!waiting){$('#si-step1').classList.remove('hidden');$('#si-step2').classList.add('hidden')}
  if(signed)nav();render();status();$('#bar').classList.toggle('show',st.dirty)}
 window.addEventListener('beforeunload',function(e){if(st.dirty){e.preventDefault();e.returnValue=''}});
 document.addEventListener('visibilitychange',function(){if(!document.hidden){refresh();appAsk()}});
-/* Home Assistant boards (HA.md): signed-in only, through api() like
- * every other settings route. Secrets are write-only here. */
+/* Home Assistant + YouTube boards (HA.md): their own tabs, signed-in
+ * only, through api() like every other settings route. Secrets are
+ * write-only here. haData caches the last /api/ha answer so saving from
+ * one tab never wipes the other tab's fields. */
 var HA_BOARDS=[['e','Energia'],['w','Jardim'],['m','Máquinas']];
-(function(){var box=$('#ha-entities');if(!box)return;
- HA_BOARDS.forEach(function(b){for(var i=0;i<6;i++){
-  var lab=document.createElement('label');
-  lab.textContent=b[1]+' '+(i+1)+' ';
-  var l=document.createElement('input');l.id=b[0]+'l'+i;l.size=5;l.maxLength=11;
-  var e=document.createElement('input');e.id=b[0]+i;e.style.width='70%';
-  lab.appendChild(l);lab.appendChild(document.createTextNode(' '));lab.appendChild(e);
-  box.appendChild(lab)}})})();
+var haData=null;
 function haKeys(){var k=['ha_url','yt_channel','water_id','water_lbl'];
  HA_BOARDS.forEach(function(b){for(var i=0;i<6;i++){k.push(b[0]+i);k.push(b[0]+'l'+i)}});return k}
+function haVal(k){return haData&&haData[k]!=null?String(haData[k]):''}
+function haChecked(k){return haData&&haData[k]?' checked':''}
+function viewHA(){
+ var rows='';
+ HA_BOARDS.forEach(function(b){for(var i=0;i<6;i++){
+  rows+='<label>'+b[1]+' '+(i+1)+' <input id="'+b[0]+'l'+i+'" size="5" maxlength="11" value="'+esc(haVal(b[0]+'l'+i))+'"> '+
+        '<input id="'+b[0]+i+'" style="width:70%" value="'+esc(haVal(b[0]+i))+'"></label>'}});
+ return '<section class="card" style="margin:14px 0"><h2>Home Assistant</h2>'+
+ '<p class="sub">Quadros Energia, Jardim e Máquinas na rotação dos voos e sem voos. O token nunca volta do painel: deixar vazio mantém o guardado.</p>'+
+ '<div style="display:grid;gap:8px">'+
+ '<label>HA URL <input id="ha_url" style="width:100%" placeholder="http://192.168.1.35:8123" value="'+esc(haVal('ha_url'))+'"></label>'+
+ '<label>HA Token <input id="ha_token" type="password" style="width:100%" autocomplete="off" placeholder="'+esc(haData&&haData.ha_token_set?'guardado (••••'+haData.ha_token_end+') — vazio mantém':'token de longa duração do HA')+'"></label>'+
+ '<div style="display:flex;gap:12px;flex-wrap:wrap">'+
+ '<label><input type="checkbox" id="en_energy"'+haChecked('en_energy')+'> Energia</label>'+
+ '<label><input type="checkbox" id="en_weather"'+haChecked('en_weather')+'> Jardim</label>'+
+ '<label><input type="checkbox" id="en_machines"'+haChecked('en_machines')+'> Máquinas</label></div>'+
+ '<details><summary>Entidades (rótulo / entity_id)</summary>'+
+ '<div style="display:grid;gap:6px;margin-top:8px">'+rows+'</div>'+
+ '<div style="display:grid;gap:6px;margin-top:8px">'+
+ '<label>Água (rótulo / entity_id) <input id="water_lbl" size="5" maxlength="11" value="'+esc(haVal('water_lbl'))+'"> '+
+ '<input id="water_id" style="width:70%" value="'+esc(haVal('water_id'))+'"></label></div></details>'+
+ '<div><button class="btn primary" id="ha-save" type="button">Guardar Home Assistant</button> '+
+ '<span id="ha_msg" style="font-size:12px"></span></div></div></section>'}
+function viewYouTube(){
+ return '<section class="card" style="margin:14px 0"><h2>YouTube</h2>'+
+ '<p class="sub">Contador de subscritores na rotação dos quadros. A chave nunca volta do painel: deixar vazio mantém a guardada.</p>'+
+ '<div style="display:grid;gap:8px">'+
+ '<label><input type="checkbox" id="en_youtube"'+haChecked('en_youtube')+'> Mostrar contador YouTube</label>'+
+ '<label>YouTube Channel ID <input id="yt_channel" style="width:100%" value="'+esc(haVal('yt_channel'))+'"></label>'+
+ '<label>YouTube API Key <input id="yt_key" type="password" style="width:100%" autocomplete="off" placeholder="'+esc(haData&&haData.yt_key_set?'guardada (••••'+haData.yt_key_end+') — vazio mantém':'chave da YouTube Data API')+'"></label>'+
+ '<div><button class="btn primary" id="ha-save" type="button">Guardar YouTube</button> '+
+ '<span id="ha_msg" style="font-size:12px"></span></div></div></section>'}
 function haLoad(){if(!key)return;
- api('/api/ha').then(function(d){
-  haKeys().forEach(function(k){var el=document.getElementById(k);if(el)el.value=d[k]||''});
-  ['en_energy','en_weather','en_machines','en_youtube'].forEach(function(k){
-   document.getElementById(k).checked=!!d[k]});
-  $('#ha_token').placeholder=d.ha_token_set?'guardado (••••'+d.ha_token_end+') — vazio mantém':'token de longa duração do HA';
-  $('#yt_key').placeholder=d.yt_key_set?'guardada (••••'+d.yt_key_end+') — vazio mantém':'chave da YouTube Data API';
- }).catch(function(e){$('#ha_msg').textContent=e.message})}
-$('#ha-save').onclick=function(){var b={},btn=this;btn.disabled=true;
- haKeys().forEach(function(k){b[k]=document.getElementById(k).value});
+ api('/api/ha').then(function(d){haData=d;
+  if(st.tab==='ha'||st.tab==='youtube')render();
+ }).catch(function(e){var m=$('#ha_msg');if(m)m.textContent=e.message})}
+function haSave(btn){
+ var b={};btn.disabled=true;
+ /* Start from the cached answer, overlay whatever this tab shows. */
+ haKeys().forEach(function(k){var el=document.getElementById(k);
+  b[k]=el?el.value:haVal(k)});
  ['en_energy','en_weather','en_machines','en_youtube'].forEach(function(k){
-  b[k]=document.getElementById(k).checked});
- b.ha_token=$('#ha_token').value;b.yt_key=$('#yt_key').value;
+  var el=document.getElementById(k);b[k]=el?el.checked:!!(haData&&haData[k])});
+ var t=document.getElementById('ha_token'),y=document.getElementById('yt_key');
+ b.ha_token=t?t.value:'';b.yt_key=y?y.value:'';
  api('/api/ha',{method:'POST',json:b}).then(function(){
-  $('#ha_token').value='';$('#yt_key').value='';
-  $('#ha_msg').textContent='Guardado!';haLoad();
- }).catch(function(e){$('#ha_msg').textContent='Erro: '+e.message})
- .then(function(){btn.disabled=false})};
+  haData=null;haLoad();
+  var m=$('#ha_msg');if(m)m.textContent='Guardado!';
+ }).catch(function(e){var m=$('#ha_msg');if(m)m.textContent='Erro: '+e.message})
+ .then(function(){btn.disabled=false})}
+function haWire(){
+ var btn=$('#ha-save');if(!btn)return;
+ btn.onclick=function(){haSave(this)};
+ if(!haData)haLoad()}
+
 load();
 setInterval(function(){refresh();if(st.tab==='games'||!st.doc)api('/api/games').then(gamesShow).catch(function(){})},10000);
 setInterval(statsLoad,60000);

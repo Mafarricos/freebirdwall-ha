@@ -4,7 +4,7 @@
     py installer/tools/release_update.py publish    # after build_installer.py: docs/firmware/ for the walls
     py installer/tools/release_update.py header     # rewrite main/update_key.h from the key
 
-The walls check https://mrsco.github.io/freebirdwall/firmware/latest.json
+The wall checks https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json
 (runtime/firmware/UPDATES.md "Updates from the website"). It names one image,
 its size, SHA-256, where its key goes, and when it was built, signed with
 ECDSA P-256 / SHA-256. A wall installs it only when the signature checks out
@@ -35,7 +35,7 @@ REPO = HERE.parent.parent
 DEFAULT_IMAGE = REPO / 'runtime' / 'firmware' / 'build-keep' / 'freebirdwall.bin'
 PUBLIC_HEADER = REPO / 'runtime' / 'firmware' / 'main' / 'update_key.h'
 DOCS = REPO / 'docs' / 'firmware'
-SITE_PREFIX = '/freebirdwall/firmware/'
+SITE_PREFIX = '/freebirdwall-ha/firmware/'
 
 sys.path.insert(0, str(REPO / 'runtime' / 'firmware' / 'tools'))
 import package_owned  # noqa: E402  the packager's own image rules
@@ -81,7 +81,7 @@ def public_header(point: bytes) -> str:
             ' * installer/tools/release_update.py newkey; uncompressed: 04 || X || Y. A\n'
             ' * wall installs a website update only when latest.json is signed by its\n'
             ' * private half (UPDATES.md "Updates from the website"). Public: safe to\n'
-            ' * publish. */\n#include <stdint.h>\n'
+            ' * publish. */\n#include <stdint.h>\n#define FW_UPDATE_KEY_CONFIGURED 1\n'
             'static const uint8_t fw_update_public_key[65] = {\n    0x04,\n%s\n};\n#endif\n' % rows)
 
 

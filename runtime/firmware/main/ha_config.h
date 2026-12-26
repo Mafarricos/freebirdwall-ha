@@ -1,5 +1,7 @@
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,6 +28,30 @@ typedef struct {
     char water_id[80];          /* shown on the Energia board's title line */
     char water_lbl[12];
 } fw_ha_config_t;
+
+/* Force every string NUL-terminated and the booleans to 0/1, and strip
+ * trailing '/' from ha_url (bounded). A corrupt or layout-shifted NVS
+ * blob must never make a later strlen/snprintf walk out of the struct.
+ * Pure: host tests cover it (tests/test_ha_format.c). */
+static inline void fw_ha_config_sanitize(fw_ha_config_t *c) {
+    if (!c) return;
+#define FW_HA_TERM(f) (c->f[sizeof(c->f) - 1] = '\0')
+    FW_HA_TERM(ha_url); FW_HA_TERM(ha_token);
+    FW_HA_TERM(yt_channel); FW_HA_TERM(yt_key);
+    FW_HA_TERM(water_id); FW_HA_TERM(water_lbl);
+    for (int i = 0; i < 6; i++) {
+        FW_HA_TERM(e_id[i]); FW_HA_TERM(e_lbl[i]);
+        FW_HA_TERM(w_id[i]); FW_HA_TERM(w_lbl[i]);
+        FW_HA_TERM(m_id[i]); FW_HA_TERM(m_lbl[i]);
+    }
+#undef FW_HA_TERM
+    c->en_energy = !!c->en_energy;
+    c->en_weather = !!c->en_weather;
+    c->en_machines = !!c->en_machines;
+    c->en_youtube = !!c->en_youtube;
+    size_t n = strlen(c->ha_url);   /* terminated above: bounded */
+    while (n > 0 && c->ha_url[n - 1] == '/') c->ha_url[--n] = '\0';
+}
 
 void fw_ha_config_load(fw_ha_config_t *out);
 bool fw_ha_config_save(const fw_ha_config_t *cfg);

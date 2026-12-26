@@ -3,9 +3,12 @@
 Four extra boards on the panel — **Energia**, **Jardim**, **Máquinas**
 (6 entities each, 2 columns × 3 rows) and a **YouTube** subscriber
 counter — fed from Home Assistant and the YouTube Data API. This is a
-personal addition on top of FreeBirdWall, kept in a private repo; the
-entity defaults in `main/ha_config.cpp` are one house's, not a product
-default.
+personal addition on top of [FreeBirdWall](https://github.com/MrSco/freebirdwall)
+by MrSco (see the README for credits); the entity defaults in
+`main/ha_config.cpp` are one house's, not a product default.
+
+Status: compiled, host-tested and built in CI, but **not yet validated
+on a real panel**.
 
 ## How they show
 
@@ -16,13 +19,19 @@ default.
 - With no flights, an HA board takes a 6 s slot every 18 s, alternating
   with the clock/weather/text the wall already showed.
 - A board shows only when it is enabled, has at least one value, and
-  HA answered within the last five minutes. A failed poll keeps the
-  last values; an entity HA reports `unavailable`/`unknown` is cleared
-  at once. The subscriber count does not expire.
+  HA answered *for that board* within the last five minutes (staleness
+  is per board). A failed poll keeps the last values; an entity HA
+  reports `unavailable`/`unknown` is cleared at once. The subscriber
+  count expires after an hour without a successful fetch.
 
 ## Data
 
-`main/ha_client.cpp` polls every 20 s. One `POST /api/template`
+`main/ha_client.cpp` polls every 20 s, backing off to 5 min while HA
+keeps failing (auth failure goes straight there; the per-entity fallback
+is skipped for unreachable/auth/rate-limited answers). Answers are
+capped (4 KiB template/YouTube, 8 KiB single state), grown on demand,
+bounded by an 8 s total deadline, and depth-checked before `cJSON`
+parses them. One `POST /api/template`
 renders every entity's state and `unit_of_measurement` (19 entities,
 including the water temperature on the Energia title line); if that
 request fails, it falls back to per-entity `GET /api/states/<id>`.
@@ -32,14 +41,17 @@ Values are formatted for a 10-glyph column in `main/ha_format.h`
 (`LAVAR`/`PAUSA`/`PARADA`), and Samsung `completion_time` timestamps
 counted down (`1h23`, `45m`, `FIM`) once the wall clock is synced.
 
-YouTube is polled every ~15 minutes (`channels?part=statistics`, the
+YouTube is polled every ~15 minutes by the clock (immediately when
+enabled or the channel/key changes, which also drops the old count;
+retried in a minute until the wall clock syncs for TLS) (`channels?part=statistics`, the
 key in an `X-goog-api-key` header, TLS verified against the ESP-IDF
 certificate bundle) and shown as `85,4 mil`.
 
 ## Configuration and secrets
 
-The dashboard card (signed in only) edits the HA URL, the boards'
-entities and labels, the water entity, and the YouTube channel.
+The dashboard's **Home Assistant** and **YouTube** tabs (signed in
+only) edit the HA URL, the boards' entities and labels, the water
+entity, and the YouTube channel.
 `GET /api/ha` is behind the same pairing gate as every settings route
 and never returns the HA token or the YouTube key — only whether they
 are set and their last four characters. Saving with an empty secret
@@ -56,8 +68,10 @@ A dedicated HA user for the wall keeps the blast radius small.
 - The HA task starts only once Wi-Fi is online, never in safe mode or
   on a board mismatch, so a crash loop in this code cannot block
   recovery.
-- A signed upstream update replaces the firmware and removes these
-  boards; the change is one commit over upstream so it can be
-  reapplied.
+- Upstream updates are not taken: the OTA identity points at this
+  fork's own site with its own key and `auto_update` off by default
+  (UPDATES.md "This fork's own OTA").
 - No live preview of the HA boards in the dashboard; the panel is the
   preview.
+- Not yet proven on real hardware: heap/stack figures and the live
+  HA/YouTube integration still need a panel run.
