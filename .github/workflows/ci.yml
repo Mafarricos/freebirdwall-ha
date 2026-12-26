@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch pinned firmware dependencies
         run: python3 runtime/firmware/tools/fetch_deps.py
+      - name: Fetch pinned Mbed TLS source
+        run: python3 runtime/net/fetch_source.py
       - name: Build keepable firmware (ESP-IDF v4.4.7)
         working-directory: runtime/firmware
         run: |
