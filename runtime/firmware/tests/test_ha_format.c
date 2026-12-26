@@ -97,7 +97,9 @@ int main(void) {
     assert(strlen(cfg.ha_url) == sizeof cfg.ha_url - 1);
     assert(strlen(cfg.ha_token) == sizeof cfg.ha_token - 1);
     assert(strlen(cfg.e_id[5]) == sizeof cfg.e_id[5] - 1);
-    assert(cfg.en_energy == true && cfg.en_youtube == true);
+    assert(strlen(cfg.e_id2[5]) == sizeof cfg.e_id2[5] - 1);
+    assert(strlen(cfg.m_lbl2[5]) == sizeof cfg.m_lbl2[5] - 1);
+    assert(cfg.en_energy == true && cfg.en_youtube == true && cfg.en_flights == true);
     memset(&cfg, 0, sizeof cfg);
     strcpy(cfg.ha_url, "http://192.168.1.35:8123///");
     fw_ha_config_sanitize(&cfg);

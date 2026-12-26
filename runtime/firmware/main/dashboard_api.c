@@ -4,6 +4,7 @@
  * the desk uses). Never logs keys, codes or settings values. */
 #include "dashboard_api.h"
 #include "ha_config.h"
+#include "esp_ota_ops.h"
 #include <stdbool.h>
 #include "weather.h"
 #include "vendor_images.h"
@@ -835,8 +836,11 @@ static esp_err_t ha_get(httpd_req_t *req){
     cJSON_AddStringToObject(root, "water_id", cfg->water_id);
     cJSON_AddStringToObject(root, "water_lbl", cfg->water_lbl);
     ha_add_board(root, "e", cfg->e_id, cfg->e_lbl);
+    ha_add_board(root, "e2", cfg->e_id2, cfg->e_lbl2);
     ha_add_board(root, "w", cfg->w_id, cfg->w_lbl);
+    ha_add_board(root, "w2", cfg->w_id2, cfg->w_lbl2);
     ha_add_board(root, "m", cfg->m_id, cfg->m_lbl);
+    ha_add_board(root, "m2", cfg->m_id2, cfg->m_lbl2);
     memset(cfg, 0, sizeof *cfg);
     free(cfg);
     txt = cJSON_PrintUnformatted(root);
@@ -899,8 +903,11 @@ static esp_err_t ha_post(httpd_req_t *req){
          ha_field(root, "water_id", cfg->water_id, sizeof cfg->water_id, false) &&
          ha_field(root, "water_lbl", cfg->water_lbl, sizeof cfg->water_lbl, false) &&
          ha_board_field(root, "e", cfg->e_id, cfg->e_lbl) &&
+         ha_board_field(root, "e2", cfg->e_id2, cfg->e_lbl2) &&
          ha_board_field(root, "w", cfg->w_id, cfg->w_lbl) &&
-         ha_board_field(root, "m", cfg->m_id, cfg->m_lbl);
+         ha_board_field(root, "w2", cfg->w_id2, cfg->w_lbl2) &&
+         ha_board_field(root, "m", cfg->m_id, cfg->m_lbl) &&
+         ha_board_field(root, "m2", cfg->m_id2, cfg->m_lbl2);
     if (ok && cfg->ha_url[0] && strncmp(cfg->ha_url, "http://", 7) &&
         strncmp(cfg->ha_url, "https://", 8))
         ok = false;
@@ -925,8 +932,52 @@ static esp_err_t ha_post(httpd_req_t *req){
     return reply(req, "200 OK", "{\"ok\":true}");
 }
 
+/* Manual Wi-Fi update (Update Wi-Fi tab): raw .bin body streamed into
+ * the free slot. Signed-in only, like every other settings route: an
+ * unauthenticated LAN upload would let anyone replace the firmware.
+ * esp_ota_end validates the image; the new image boots pending and a
+ * keepable build self-confirms once healthy, else the bootloader
+ * rolls back. An image without the device key in its descriptor
+ * (public build) loses signed OTA/desk until the USB installer
+ * re-keys it; the tab says so. */
+static esp_err_t ota_upload_post(httpd_req_t *req){
+    if (!gate(req)) return ESP_OK;
+    const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
+    if (!part) return error(req, "500 Internal Server Error", "no ota partition");
+    if (req->content_len <= 0 || (uint32_t)req->content_len > part->size)
+        return error(req, "400 Bad Request", "bad image size");
+    esp_ota_handle_t h = 0;
+    if (esp_ota_begin(part, (size_t)req->content_len, &h) != ESP_OK)
+        return error(req, "500 Internal Server Error", "ota begin failed");
+    char *buf = (char *)malloc(4096);
+    if (!buf) { esp_ota_abort(h); return error(req, "500 Internal Server Error", "oom"); }
+    int rem = req->content_len, idle = 0;
+    bool ok = true;
+    while (rem > 0) {
+        int r = httpd_req_recv(req, buf, rem > 4096 ? 4096 : rem);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT && ++idle <= 6) continue;
+        if (r <= 0) { ok = false; break; }
+        idle = 0;
+        if (esp_ota_write(h, buf, r) != ESP_OK) { ok = false; break; }
+        rem -= r;
+    }
+    free(buf);
+    if (!ok) {
+        esp_ota_abort(h);
+        return error(req, "400 Bad Request", "ota failed");
+    }
+    if (esp_ota_end(h) != ESP_OK ||
+        esp_ota_set_boot_partition(part) != ESP_OK)
+        return error(req, "400 Bad Request", "ota failed");
+    reply(req, "200 OK", "{\"ok\":true}");
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_restart();
+    return ESP_OK;
+}
+
 void fw_dashboard_api_register(httpd_handle_t h){
     static const httpd_uri_t routes[] = {
+        {.uri = "/api/ota", .method = HTTP_POST, .handler = ota_upload_post},
         {.uri = "/api/session", .method = HTTP_GET, .handler = session_get},
         {.uri = "/api/pair/start", .method = HTTP_POST, .handler = pair_start},
         {.uri = "/api/pair/finish", .method = HTTP_POST, .handler = pair_finish},

@@ -29,11 +29,15 @@ static FwBoard s_board;
 const FwBoard *fw_board(void){ return &s_board; }
 
 static bool table_matches(void){
-    for (size_t i = 0; i < sizeof TABLE / sizeof TABLE[0]; ++i) {
+    for (size_t i = 0; i < 4; ++i) {
         const esp_partition_t *p = esp_partition_find_first(TABLE[i].type, ESP_PARTITION_SUBTYPE_ANY, TABLE[i].label);
         if (!p || p->address != TABLE[i].addr || p->size != TABLE[i].size) return false;
     }
-    return true;
+    const esp_partition_t *sp = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "spiffs");
+    if (!sp) return false;
+    if (sp->address == 0x590000 && sp->size == 0x270000) return true;
+    const esp_partition_t *fp = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "factoryprov");
+    return fp && fp->address == 0x590000 && fp->size == 0x1000 && sp->address == 0x591000 && sp->size == 0x26f000;
 }
 
 /* display_config.model from the vendor app's stored settings (read only). */

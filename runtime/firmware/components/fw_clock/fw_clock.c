@@ -141,9 +141,16 @@ void fw_clock_time_text(const FwClockConfig *c, const FwTime *t, char *buf, int 
 
 static const FwClockLocale *find_locale(const char *code){
     int i;
-    if (code)
+    if (code && code[0]) {
         for (i = 0; i < FW_CLOCK_LOCALES; ++i)
-            if (strcmp(code, fw_clock_locales[i].code) == 0) return &fw_clock_locales[i];
+            if (strcasecmp(code, fw_clock_locales[i].code) == 0) return &fw_clock_locales[i];
+        for (i = 0; i < FW_CLOCK_LOCALES; ++i) {
+            size_t len = strlen(fw_clock_locales[i].code);
+            if (strncasecmp(code, fw_clock_locales[i].code, len) == 0 &&
+                (code[len] == '-' || code[len] == '_'))
+                return &fw_clock_locales[i];
+        }
+    }
     return &fw_clock_locales[0];
 }
 
