@@ -629,17 +629,18 @@ function viewAirports(){var list=st.aliasWork,anchors=get(st.work,'display_confi
  '</div>'}
 
 /* ------------------------------------------------------------ Games (works signed in or not) */
-function viewGames(){return card('Games','Pong, Breakout, Tetris, Snake and Prince of Persia on the wall, played from a phone.',
+function viewGames(){return card('Games','Pong, Breakout, Tetris, Snake, Minesweeper, Boulder Dash and Prince of Persia on the wall, played from a phone.',
  '<div class="field row"><label for="rot">“Scan to play” between screens<small>A QR to the controller, 15 s every 2 minutes</small></label><label class="sw"><input type="checkbox" id="rot" disabled><span></span></label></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=p">Play Pong · 1 player</a><a class="btn" href="/play?g=j">Pong · 2nd player joins</a></div>'+
  '<p class="note">Pong 2 players: the first phone is the left paddle (against the computer until someone joins); open “2nd player joins” on a second phone to take the right paddle without restarting the game.</p>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=b">Play Breakout</a><a class="btn primary" href="/play?g=t">Play Tetris</a><a class="btn primary" href="/play?g=s">Play Snake</a></div>'+
+ '<div class="btns fill"><a class="btn primary" href="/play?g=i">Play Minesweeper</a><a class="btn primary" href="/play?g=d">Play Boulder Dash</a></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=m">Play Prince of Persia</a></div>'+
  '<p class="note">Tetris is turned sideways on the wall (tilt your head left): pieces fall to the right, score and next piece on the right.</p>'+
  '<div class="btns fill"><button type="button" class="btn" id="qr">Show the QR on the wall · 30 s</button></div>'+
  '<p class="note" id="gstate">&nbsp;</p>')}
 function gamesShow(s){st.games=s;var rot=$('#rot'),gs=$('#gstate');if(!rot)return;rot.checked=!!s.in_rotation;rot.disabled=false;
- var g=s.game==='pong'?'Pong':s.game==='breakout'?'Breakout':s.game==='tetris'?'Tetris':s.game==='snake'?'Snake':s.game==='masmorra'?'Prince of Persia':'';
+ var g=s.game==='pong'?'Pong':s.game==='breakout'?'Breakout':s.game==='tetris'?'Tetris':s.game==='snake'?'Snake':s.game==='masmorra'?'Prince of Persia':s.game==='minesweeper'?'Minesweeper':s.game==='boulder'?'Boulder Dash':'';
  gs.textContent=(g?'Playing '+g+' · '+s.players+' phone'+(s.players===1?'':'s'):'No game on')+(s.qr_showing?' · QR on the wall':'')}
 function gamesWire(){var rot=$('#rot'),qr=$('#qr');if(!rot)return;
  if(st.games)gamesShow(st.games);api('/api/games').then(gamesShow).catch(function(){$('#gstate').textContent='The wall did not answer'});

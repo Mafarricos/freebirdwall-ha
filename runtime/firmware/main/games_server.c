@@ -129,6 +129,15 @@ void fw_games_status(char *game, size_t game_cap, char *score, size_t score_cap)
         snprintf(game, game_cap, "masmorra");
         snprintf(score, score_cap, "sala %d/%d", s_arcade.masmorra.room + 1, FW_MASMORRA_ROOMS);
         break;
+    case FW_ARCADE_MINESWEEPER:
+        snprintf(game, game_cap, "minesweeper");
+        snprintf(score, score_cap, "%d/%d", s_arcade.minesweeper.revealed,
+                 FW_MINES_COLS * FW_MINES_ROWS - s_arcade.minesweeper.mines);
+        break;
+    case FW_ARCADE_BOULDER:
+        snprintf(game, game_cap, "boulder");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.boulder.score);
+        break;
     default:
         break;
     }
@@ -337,7 +346,8 @@ static esp_err_t manifest_handler(httpd_req_t *req){
 }
 
 static esp_err_t send_state(httpd_req_t *req){
-    static const char *const games[] = {"none", "pong", "breakout", "tetris", "snake", "masmorra"};
+    static const char *const games[] = {"none", "pong", "breakout", "tetris", "snake", "masmorra",
+                                        "minesweeper", "boulder"};
     char body[160];
     int players = 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);
