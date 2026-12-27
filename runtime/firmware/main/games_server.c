@@ -479,7 +479,7 @@ bool fw_games_start(void){
     }
     {
         int failed = httpd_register_uri_handler(s_server, &ws) != ESP_OK;
-        char extra[32];
+        char extra[48];
         for (size_t i = 0; i < sizeof routes / sizeof routes[0]; ++i)
             failed += httpd_register_uri_handler(s_server, &routes[i]) != ESP_OK;
         if (failed) {   /* a full handler table must not fail silently again */

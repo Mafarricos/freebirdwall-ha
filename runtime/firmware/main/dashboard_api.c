@@ -1208,7 +1208,7 @@ void fw_dashboard_api_register(httpd_handle_t h){
     };
     {
         int failed = 0;
-        char extra[32];
+        char extra[48];
         for (size_t i = 0; i < sizeof routes / sizeof routes[0]; ++i)
             failed += httpd_register_uri_handler(h, &routes[i]) != ESP_OK;
         if (failed) {   /* e.g. max_uri_handlers too small: say so in the log */
