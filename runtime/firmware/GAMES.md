@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia and Lode Runner
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All six are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -105,10 +105,43 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Lode Runner (`fw_lode.c`)
+
+Run, climb and dig in the classic mould, at the owner's request for his
+own wall: a runner in green, guards in red, brick floors, ladders, ropes
+and gold bars. The levels and sprites are written for this project — no
+original game assets, code or level layouts are copied.
+
+- Five levels of 32×14 cells (4 px) under an 8 px HUD strip (score, level,
+  gold left, lives) fill the panel. Actors move a cell at a time — the
+  player every 100 ms, guards every 160 ms on level 1 down to 120 ms on
+  level 5 — and are drawn gliding between cells. Falling is quicker.
+- Take every gold bar (100 points) and the escape ladder at the top lights
+  up green (a dim dotted hint until then); climb out of the top for the
+  next level (+500 and an extra life). Clearing level 5 wins. Three lives
+  to start; being caught, or a hole refilling on you, costs one and
+  restarts the level with the score kept.
+- **Digging:** while standing on a brick floor, dig the brick diagonally
+  below-left or below-right (the cell above it must be empty). The hole
+  refills after 6 s, blinking for the last second. You fall through your
+  own holes; a guard who falls in is stuck for about 1.4 s — run over his
+  head — then climbs out. If it refills on him he dies (+75) and respawns
+  at the top a couple of seconds later. Solid (`=`) floors cannot be dug.
+- **Guards** (2–4 a level) chase by breadth-first search over the same
+  movement rules — they climb ladders, cross ropes and drop down — except
+  that chasing you along their own level they do not look down: they walk
+  straight over a dug hole and fall in. That is what the digging is for.
+- Controls are held buttons, sent as a mask (`B <0..63>`, `FW_HELD_*`):
+  a D-pad plus **Dig** left/right (the Prince's attack/block bits). Big
+  buttons on the phone page; arrow keys + Z/X on a keyboard.
+- No allocation, per frame or otherwise: the state is one 1956-byte struct,
+  most of it the guard pathfinding scratch and the level copy; the levels
+  themselves are string constants in flash.
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all six
   games (plus Pong's 2nd-player join) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
@@ -118,13 +151,15 @@ prototype so nothing on the wire changes.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
   left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
+  drop, Drop; Snake: a D-pad; Prince and Lode Runner: held buttons;
+  arrow keys and space work too), Serve / Drop /
   Restart, hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G l` start Pong / Breakout / Tetris / Snake /
+  Prince of Persia / Lode Runner, `X` end, `B <0..63>` the held-button
+  mask (Prince, Lode Runner), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -169,13 +204,22 @@ play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
 door, timeout, death, a 20 000-tick determinism soak, drawing every room,
 the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
-scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
+scripted player that finishes the whole dungeon. `tests/test_lode.c`: every level well formed and finishable
+without digging (a reachability search over the movement rules reaches
+every gold bar, the escape ladder top and every guard spawn), walking,
+falling, ladders, ropes and dropping, gold, digging left/right and its
+refusals (solid floor, gold above the brick), holes refilling on the
+player and on a guard (death, score, respawn at the top), a guard
+chasing along a floor into a dug hole, being run over and climbing out,
+guard ladder-chasing, being caught, game over and restart, the hidden
+then lit escape ladder, level advance and winning, a 20 000-tick
+determinism soak with invariants, drawing, and the arcade wiring
+(`G l`, dig bits, status JSON). `tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it
 leaves), the key queue feeding one press a tick in order, input routing for
-Breakout and Snake from the second phone alone, status JSON for all four
-games, both timeouts, and the canvas (full first flush, change-only flushes,
+Breakout and Snake from the second phone alone, status JSON for the games, both timeouts, and the canvas (full first flush, change-only flushes,
 runs, invalidation). The page was exercised in a browser against a stand-in
 server speaking the same protocol.
 
