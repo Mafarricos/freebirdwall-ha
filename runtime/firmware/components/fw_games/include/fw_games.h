@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Prince of Persia and Bomberman for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -253,6 +253,88 @@ void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
  * Out of range is '.' (rooms connect sideways; the pit falls out below).
  * Exposed for tests. */
 char fw_masmorra_tile(int room, int col, int row);
+
+/* ------------------------------------------------------------ Bomberman */
+
+/* A two-player bomb arena in the classic mould, drawn/written for this
+ * project (no original assets): a 16x7 grid of 8 px cells under an 8 px
+ * HUD strip fills the panel. Solid pillars on the even/even cells,
+ * destructible blocks scattered between them (some hide a power-up:
+ * longer flames, more bombs, quicker feet), cross-shaped explosions
+ * that chain, and rounds scored first to FW_BOMBER_WIN. A side with no
+ * phone is played by a simple computer opponent (it hunts blocks and
+ * the other player, bombs only with a way out, and runs from flames),
+ * so a second phone takes P2 over mid-round, exactly as in Pong, and
+ * the computer takes the side back if it leaves. Positions are player
+ * centres in 1/256 px; fixed ticks, no allocation. */
+#define FW_BOMBER_COLS 16
+#define FW_BOMBER_ROWS 7
+#define FW_BOMBER_CELL 8
+#define FW_BOMBER_TOP 8             /* HUD strip, panel px */
+#define FW_BOMBER_WIN 3             /* rounds to win the match */
+#define FW_BOMBER_MAX_BOMBS 8       /* bomb slots: 4 a player at most */
+#define FW_BOMBER_FUSE 100          /* ticks a bomb waits (2 s) */
+#define FW_BOMBER_FLAME 25          /* ticks an explosion burns */
+#define FW_BOMBER_ROUND_S 90
+
+enum { FW_BOMBER_EMPTY = 0, FW_BOMBER_SOLID, FW_BOMBER_BLOCK };
+enum { FW_BOMBER_POWER_NONE = 0, FW_BOMBER_POWER_RANGE, FW_BOMBER_POWER_BOMBS,
+       FW_BOMBER_POWER_SPEED };
+
+typedef struct {
+    int32_t x, y;                   /* centre, 1/256 px, panel coords */
+    int8_t face_x, face_y;          /* last direction moved */
+    bool alive, cpu, moving;
+    uint8_t bombs;                  /* bombs at once, 1..4 */
+    uint8_t range;                  /* flame reach in cells, 2..5 */
+    uint8_t speed;                  /* speed level, 0..3 */
+    uint8_t prev_held;              /* for the bomb-button edge */
+    uint8_t ai_held;                /* the computer's current buttons */
+    int ai_timer;                   /* ticks until it thinks again */
+    int ai_cool;                    /* ticks before it may bomb again */
+} FwBomberPlayer;
+
+typedef struct {
+    bool active;
+    uint8_t col, row, owner, range;
+    uint8_t pass;                   /* bit per player who may still walk off it */
+    int fuse;                       /* ticks left */
+} FwBomberBomb;
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    uint8_t score[2];               /* rounds won */
+    int round;                      /* 1-based */
+    int wait;                       /* READY / round-end pause, ticks */
+    int time_left;                  /* ticks in this round */
+    bool round_over;                /* somebody is down; bombs still burn */
+    int banner;                     /* 0 none, 1/2 scorer, 3 draw (READY) */
+    uint8_t winner;                 /* OVER: who took the match */
+    uint8_t cell[FW_BOMBER_COLS * FW_BOMBER_ROWS];    /* FW_BOMBER_* */
+    uint8_t power[FW_BOMBER_COLS * FW_BOMBER_ROWS];   /* FW_BOMBER_POWER_*;
+        under a block until it burns, then a pickup on the empty cell */
+    uint8_t flame[FW_BOMBER_COLS * FW_BOMBER_ROWS];   /* ticks of fire left */
+    FwBomberPlayer player[2];
+    FwBomberBomb bomb[FW_BOMBER_MAX_BOMBS];
+    uint32_t ticks;
+    /* computer-opponent pathfinding scratch, so nothing allocates and
+     * the panel task's stack stays small */
+    uint8_t bfs_queue[FW_BOMBER_COLS * FW_BOMBER_ROWS];
+    int8_t bfs_prev[FW_BOMBER_COLS * FW_BOMBER_ROWS];
+    uint8_t bfs_dist[FW_BOMBER_COLS * FW_BOMBER_ROWS];
+} FwBomberman;
+
+void fw_bomberman_init(FwBomberman *g, int width, int height, uint32_t seed);
+void fw_bomberman_tick(FwBomberman *g, const FwGameInput *in);  /* both players' held */
+void fw_bomberman_draw(const FwBomberman *g, const FwSurface *s);
+/* Cell at (col,row): '#'=solid 'x'=destructible block '.'=empty (a revealed
+ * power-up still reads '.'). Out of range is '#'. Exposed for tests. */
+char fw_bomberman_cell(const FwBomberman *g, int col, int row);
+/* Player speed in 1/256 px a tick at a speed level. */
+int fw_bomberman_speed(int level);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia and Bomberman
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All six are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -105,11 +105,44 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Bomberman (`fw_bomberman.c`)
+
+A two-player bomb arena in the classic mould, drawn/written for this
+project (no original assets): a 16×7 grid of 8 px cells under an 8 px
+HUD strip (P1 score, the round clock, P2/CPU score) fills the panel.
+
+- Solid pillars on the even/even cells and a solid border; destructible
+  brick blocks fill ~62% of the other cells each round (both spawn
+  corners and their two exits stay clear). Nine blocks hide a power-up,
+  three of each: longer flames (range 2→5), more bombs at once (1→4)
+  and quicker feet (four speed levels). Power-ups are kept between
+  rounds and reset with the match; a revealed one burns if caught in a
+  later explosion.
+- A bomb waits 2 s, then burns 0.5 s in a cross: pillars stop the flame,
+  a block burns and stops it, and a bomb caught in the flame chains
+  almost at once. You can walk off your own bomb, after which it is
+  solid. Standing in fire ends your round; both players down (or the
+  90 s clock running out) is a draw and the round replays. First to
+  3 rounds takes the match.
+- **Two players, like Pong:** the first phone is P1 (top-left, white)
+  and a side with no phone is played by the computer — a simple
+  opponent that paths to blocks and to the other player, bombs only
+  when it has a way out of its own blast, and runs from flames. A
+  second phone takes P2 (bottom-right, pink) over mid-round without
+  restarting (the dashboard's **Bomberman · 2nd player joins** button,
+  `?g=k`), and the computer takes the side back if it leaves.
+- Controls are held buttons, sent as a mask (`B <0..63>`, `FW_HELD_*`):
+  a big D-pad plus a wide **💣 BOMB** button on the phone page; arrow
+  keys + space/X on a keyboard. Movement eases onto lane centres, so
+  turns into side corridors do not snag.
+- No allocation, per frame or otherwise: the state is one 872-byte
+  struct (the computer's pathfinding scratch included).
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
-  games (plus Pong's 2nd-player join) that open it with the game started, a
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all six
+  games (plus Pong's and Bomberman's 2nd-player joins) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
   "Scan to play" QR (`fw_screen_play`, drawn like the setup QR) for 15 s every
@@ -118,13 +151,15 @@ prototype so nothing on the wire changes.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
   left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
+  drop, Drop; Snake: a D-pad; Prince: ◀ ▶ ▲ ▼, attack, block; Bomberman: a
+  D-pad plus 💣 BOMB; arrow keys and space work too), Serve / Drop /
   Restart, hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G o` start Pong / Breakout / Tetris / Snake /
+  Prince of Persia / Bomberman, `X` end, `B <0..63>` the held-button mask
+  (Prince and Bomberman), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -139,8 +174,8 @@ prototype so nothing on the wire changes.
   a third and fourth phone can watch), fixed 20 ms ticks with bounded
   catch-up, a one-tick serve action, a 16-deep key queue, and the game ends
   after 60 s without input or 15 s with no phone connected — back to the
-  normal screens / idle rotation. One phone plays Pong against the computer;
-  a second phone takes the right paddle.
+  normal screens / idle rotation. One phone plays Pong and Bomberman against the computer;
+  a second phone takes the right paddle / P2, mid-game, without a restart.
 - **On the panel** (`main/display.cpp`, `main/games_server.c`): while a game
   is on it replaces the normal screens (Wi-Fi problems still take over). The
   panel task advances the session every 20 ms and draws it into an offscreen
@@ -169,7 +204,15 @@ play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
 door, timeout, death, a 20 000-tick determinism soak, drawing every room,
 the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
-scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
+scripted player that finishes the whole dungeon. `tests/test_bomberman.c`:
+arena shape and spawn corners, seeded determinism, movement and cornering,
+bomb capacity / walk-off solidity / cross range, blocks revealing (and
+shielding) power-ups, revealed power-ups burning, pillars stopping flame,
+chain reactions, power-up caps, round scoring / draws / timeout / match
+win and restart, the computer hunting a block, bombing it and fleeing its
+own and others' bombs, a second phone taking P2 over mid-round and handing
+it back, drawing, the arcade wiring (`G o`, status JSON, live join), and a
+200 000-tick computer-vs-computer soak with invariants. `tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it
