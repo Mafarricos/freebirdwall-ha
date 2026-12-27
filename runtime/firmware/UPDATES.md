@@ -163,12 +163,26 @@ release image in `docs/firmware/freebirdwall-<sha12>.bin` and writes
 | Field | |
 | --- | --- |
 | `v`, `project` | `1`, `freebirdwall` |
-| `version` | the image's app version (git) |
+| `version` | the build id inside the image: `YYYY.MM.DD-HHMM·<short commit>`, e.g. `2026.12.27-1035·c28e2f0` (`main/build_id.h`) |
+| `build_id` | the same id, unsigned, for readers; the wall ignores it and trusts the signed `version` |
 | `built` | its build time, `YYYY-MM-DDTHH:MM:SS` (from the app description) |
 | `size`, `sha256` | the image file |
 | `desc_at` | the empty descriptor's offset |
 | `path` | the image on `mafarricos.github.io`, under `/freebirdwall-ha/firmware/` |
 | `sig` | base64 DER ECDSA P-256 / SHA-256 over `freebirdwall-update-1\nversion=…\nbuilt=…\nsize=…\nsha256=…\ndesc_at=…\npath=…\n` (`shared/owner_release.c`) |
+
+**Build id.** CMake stamps `PROJECT_VER` at configure time with the build
+date/minute and `git rev-parse --short=7 HEAD` of the source being compiled
+(`FW_BUILD_ID` in the environment pins it; without git the version falls back
+to the legacy `1`). It lands in the app description inside the image, so the
+dashboard's **Installed:** line reads it from the running image and
+`release_update.py` copies it out of the image into the manifest above --
+image and manifest cannot name different builds, and neither workflow needs
+version plumbing. It only names a build: two builds in one minute differ by
+commit alone, so checking/installing/rollback still compare `built` to the
+second, exactly as before. The signed text is unchanged (the id rides in the
+already-signed `version`, UTF-8), so walls running older firmware verify new
+manifests and simply show the id as their available version.
 
 The private key is `keys/update-signing.pem` in the main checkout,
 git-ignored (`release_update.py newkey` made it once); its public half is

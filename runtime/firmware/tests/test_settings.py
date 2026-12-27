@@ -178,7 +178,8 @@ def test_display_42(exe, tmp):
     check(d['owned_config'] == {'clock_in_rotation': True, 'weather_in_rotation': False}, 'owned: breaks stored %r' % d)
     bad(exe, tmp, {'owned_config': {'clock_in_rotation': 1}}, 'owned_config.clock_in_rotation', 'owned: breaks are bools')
     quiet = {'quiet_ha': True, 'quiet_youtube': True, 'quiet_matrix': True, 'quiet_clock': False,
-             'quiet_weather': False, 'quiet_show_text': True, 'quiet_dots': False, 'quiet_text': 'Volto ja'}
+             'quiet_weather': False, 'quiet_show_text': True, 'quiet_dots': False,
+             'quiet_rickroll': True, 'quiet_text': 'Volto ja'}
     d = ok(exe, tmp, {'owned_config': quiet}, 'owned: quiet groups and message')
     check(d['owned_config'] == quiet, 'owned: quiet stored %r' % d)
     only_matrix = {'quiet_ha': False, 'quiet_youtube': False, 'quiet_matrix': True,
@@ -187,6 +188,7 @@ def test_display_42(exe, tmp):
     d = ok(exe, tmp, {'owned_config': only_matrix}, 'owned: only Matrix in quiet rotation')
     check(d['owned_config'] == only_matrix, 'owned: only Matrix stored %r' % d)
     bad(exe, tmp, {'owned_config': {'quiet_matrix': 1}}, 'owned_config.quiet_matrix', 'owned: quiet are bools')
+    bad(exe, tmp, {'owned_config': {'quiet_rickroll': 'yes'}}, 'owned_config.quiet_rickroll', 'owned: rickroll is a bool')
     bad(exe, tmp, {'owned_config': {'quiet_text': 'x' * 64}}, 'owned_config.quiet_text', 'owned: quiet text length')
 
 

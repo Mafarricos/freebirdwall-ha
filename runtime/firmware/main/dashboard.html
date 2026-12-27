@@ -305,7 +305,8 @@ function holdDefault(){var v=get(st.work,'display_config.flight_display_speed');
 /* Quiet sky: checkbox groups rotated when no flights are nearby.
  * None stored yet = HA + YouTube on, the behaviour before quiet_* existed. */
 var QUIET=[['quiet_ha','Home Assistant'],['quiet_youtube','YouTube'],['quiet_matrix','Matrix'],
- ['quiet_clock','Clock'],['quiet_weather','Weather'],['quiet_show_text','Text'],['quiet_dots','Dots']];
+ ['quiet_rickroll','Rickroll'],['quiet_clock','Clock'],['quiet_weather','Weather'],
+ ['quiet_show_text','Text'],['quiet_dots','Dots']];
 function quietOn(k){var any=QUIET.some(function(o){return typeof get(st.work,'owned_config.'+o[0])==='boolean'});
  if(!any)return k==='quiet_ha'||k==='quiet_youtube';
  return !!get(st.work,'owned_config.'+k)}
@@ -1435,11 +1436,13 @@ function appText(a){var r={ok:'Up to date with the app',network:'Could not reach
 function appAsk(){if(key)api('/api/settings/import?check=1').catch(function(){})}
 /* ------------------------------------------------------------ firmware (UPDATES.md "Updates from the website") */
 function fwDay(b){return b?b.slice(0,10):''}
-function fwText(f){var t='Installed: '+f.running+(f.running_built?' (built '+fwDay(f.running_built)+')':'')+'. ';
+/* A build id (2026.12.27-1035·c28e2f0) already says when and from what; a legacy version needs its build day. */
+function fwName(id,ver,built){return id?id:ver+(built?' (built '+fwDay(built)+')':'')}
+function fwText(f){var t='Installed: '+fwName(f.build_id,f.running,f.running_built)+'. ';
  if(f.state==='downloading')return t+'Downloading '+(f.total?Math.floor(100*f.done/f.total):0)+'%\u2026 the wall restarts when it is done.';
  if(f.state==='installing')return t+'Installing\u2026 the wall restarts in a moment.';
  if(f.state==='checking')return t+'Checking\u2026';
- if(f.newer)t+='Available: '+f.available+' (built '+fwDay(f.available_built)+').';
+ if(f.newer)t+='Available: '+fwName(f.available_build_id,f.available,f.available_built)+'.';
  else if(f.checked)t+='This is the newest version.';
  if(f.state==='failed'&&f.error)t+=' Last try: '+f.error+'.';
  if(!f.keyed)t+=' Updates need one install with the USB installer first.';
@@ -1606,7 +1609,8 @@ function wire(root){
    changed();if(t==='boolean')render();else if(/\.(name|label)$/.test(el.dataset.bind))heading(el,v||'')})});
  $$('[data-quiet-check]',root).forEach(function(el){el.onchange=function(){
   /* First tick stores the whole set, so the defaults become explicit. */
-  QUIET.forEach(function(o){set(st.work,'owned_config.'+o[0],quietOn(o[0]))});
+  var cur=QUIET.map(function(o){return quietOn(o[0])});
+  QUIET.forEach(function(o,i){set(st.work,'owned_config.'+o[0],cur[i])});
   set(st.work,'owned_config.'+el.dataset.quietCheck,el.checked);
   changed();render()}});
  $$('[data-slot]',root).forEach(function(el){el.onchange=function(){var lay=val('display_config.layout_template','DEFAULT'),

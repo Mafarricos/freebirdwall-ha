@@ -16,7 +16,7 @@ int main(void){
     fw_quiet_defaults(&q);
     assert(q.on[FW_QUIET_HA] && q.on[FW_QUIET_YOUTUBE]);
     assert(!q.on[FW_QUIET_MATRIX] && !q.on[FW_QUIET_CLOCK] && !q.on[FW_QUIET_WEATHER]);
-    assert(!q.on[FW_QUIET_TEXT] && !q.on[FW_QUIET_DOTS]);
+    assert(!q.on[FW_QUIET_TEXT] && !q.on[FW_QUIET_DOTS] && !q.on[FW_QUIET_RICKROLL]);
     assert(fw_quiet_next(&q, r, -1) == FW_QUIET_HA);
     assert(fw_quiet_next(&q, r, FW_QUIET_HA) == FW_QUIET_YOUTUBE);
     assert(fw_quiet_next(&q, r, FW_QUIET_YOUTUBE) == FW_QUIET_HA);
@@ -43,6 +43,18 @@ int main(void){
     q.on[FW_QUIET_MATRIX] = true;
     r[FW_QUIET_MATRIX] = false;
     assert(fw_quiet_next(&q, r, -1) == -1);
+
+    /* Rickroll alone rotates to itself; stored-before-rickroll sets (the
+     * other keys present, quiet_rickroll absent) keep it off, which the
+     * config parser expresses as on[] all set except RICKROLL. */
+    fw_quiet_defaults(&q);
+    q.on[FW_QUIET_HA] = q.on[FW_QUIET_YOUTUBE] = false;
+    q.on[FW_QUIET_RICKROLL] = true;
+    all_ready(r);
+    assert(fw_quiet_next(&q, r, -1) == FW_QUIET_RICKROLL);
+    assert(fw_quiet_next(&q, r, FW_QUIET_RICKROLL) == FW_QUIET_RICKROLL);
+    for (int i = 0; i < FW_QUIET_COUNT; ++i) q.on[i] = i != FW_QUIET_RICKROLL;
+    assert(fw_quiet_next(&q, r, FW_QUIET_DOTS) == FW_QUIET_HA);
 
     /* Text: empty = default message, stored message wins */
     fw_quiet_defaults(&q);

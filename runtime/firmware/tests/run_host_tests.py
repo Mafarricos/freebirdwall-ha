@@ -189,9 +189,21 @@ TESTS = {
         'sources': [HERE / 'test_ha_format.c'],
         'includes': [FIRMWARE / 'main'],
     },
+    'test_build_id': {
+        'sources': [HERE / 'test_build_id.c'],
+        'includes': [FIRMWARE / 'main'],
+    },
     'test_quiet': {
         'sources': [HERE / 'test_quiet.c'],
         'includes': [FIRMWARE / 'components/fw_feed/include'],
+    },
+    'test_rickroll': {
+        'sources': [HERE / 'test_rickroll.c',
+                    FIRMWARE / 'components/fw_text/fw_text.c',
+                    FIRMWARE / 'components/fw_text/font5x7.c',
+                    FIRMWARE / 'components/fw_text/vendor_charmap.c'],
+        'includes': [FIRMWARE / 'components/fw_screens/include',
+                     FIRMWARE / 'components/fw_text/include'],
     },
     'test_ha_mqtt': {
         'sources': [HERE / 'test_ha_mqtt.c'],
