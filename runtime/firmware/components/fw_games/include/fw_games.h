@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Prince of Persia and Frogger for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -253,6 +253,74 @@ void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
  * Out of range is '.' (rooms connect sideways; the pit falls out below).
  * Exposed for tests. */
 char fw_masmorra_tile(int room, int col, int row);
+
+/* ------------------------------------------------------------ Frogger */
+
+/* Frogger for the owner's own wall, in the classic mould: five home bays
+ * over a river of logs and diving turtles, a median, five road lanes of
+ * cars and trucks, and a start bank. Sprites are drawn for this project
+ * (no original assets). The 128x64 panel is an 8 px HUD, thirteen 4 px
+ * rows (0 homes, 1-5 river, 6 median, 7-11 road, 12 start) and a 4 px
+ * timer bar. The frog hops on an 8x4 grid; on the river it is carried in
+ * 1/256 px. Lane objects repeat every period px from lane_phase (1/256
+ * px), so a seed and an input sequence replay the same game. */
+#define FW_FROGGER_COLS 16
+#define FW_FROGGER_CELL_W 8
+#define FW_FROGGER_CELL_H 4
+#define FW_FROGGER_TOP 8            /* HUD strip, panel px */
+#define FW_FROGGER_ROWS 13          /* rows 0..12; the timer bar sits below */
+#define FW_FROGGER_HOME_ROW 0
+#define FW_FROGGER_RIVER_FIRST 1
+#define FW_FROGGER_RIVER_LAST 5
+#define FW_FROGGER_MEDIAN_ROW 6
+#define FW_FROGGER_ROAD_FIRST 7
+#define FW_FROGGER_ROAD_LAST 11
+#define FW_FROGGER_START_ROW 12
+#define FW_FROGGER_HOMES 5
+#define FW_FROGGER_LIVES 3
+#define FW_FROGGER_TIME_S 30        /* seconds a frog */
+#define FW_FROGGER_LANES 10         /* the five river and five road lanes */
+#define FW_FROGGER_FROG_W 6
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    int32_t x;                      /* frog left edge, 1/256 px */
+    int row;                        /* 0..12 */
+    uint8_t facing;                 /* 0 up, 1 right, 2 down, 3 left */
+    int hop_cd;                     /* ticks until the next hop */
+    int hop_anim;                   /* ticks of hop stretch left */
+    uint8_t prev_held;              /* for D-pad edges */
+    uint8_t queue[3];               /* FwGameKey hops waiting out the cooldown */
+    int queue_count;
+    int32_t lane_phase[FW_FROGGER_LANES];   /* river rows first, then road */
+    uint8_t homes;                  /* bit i = home bay i filled */
+    int homes_filled;
+    uint32_t score;
+    uint32_t next_extra;            /* score of the next extra life */
+    int lives, level;
+    int time_left;                  /* ticks for this frog */
+    int wait;                       /* READY: ticks until it starts */
+    int banner;                     /* READY banner: 1 title, 2 next level */
+    int dead;                       /* ticks of death animation left, 0 alive */
+    int best_row;                   /* highest row this frog reached (scoring) */
+    int fly_home;                   /* bay with the bonus fly, -1 none */
+    int fly_timer;                  /* ticks the fly stays */
+    int fly_wait;                   /* ticks until the next fly */
+    uint32_t ticks;
+} FwFrogger;
+
+void fw_frogger_init(FwFrogger *g, int width, int height, uint32_t seed);
+void fw_frogger_tick(FwFrogger *g, const FwGameInput *in);   /* uses p[0] held/key */
+void fw_frogger_draw(const FwFrogger *g, const FwSurface *s);
+/* Centre px of home bay i (0..4). */
+int fw_frogger_home_x(int i);
+/* Lane speed at this level, 1/256 px a tick, signed; 0 on safe rows. */
+int32_t fw_frogger_lane_velocity(const FwFrogger *g, int row);
+/* Does a log/turtle (not dived) or vehicle cover panel px x on this row?
+ * Exposed for tests. */
+bool fw_frogger_lane_covers(const FwFrogger *g, int row, int x);
 #ifdef __cplusplus
 }
 #endif

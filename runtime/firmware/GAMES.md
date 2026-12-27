@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia and Frogger
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All six are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -105,10 +105,36 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Frogger (`fw_frogger.c`)
+
+Frogger in the classic mould, named at the owner's request for his own
+wall; the sprites are drawn for this project (no original assets). The
+panel is an 8 px HUD (score, level, spare frogs), thirteen 4 px rows
+and a timer bar: five home bays in a hedge, a river of logs and diving
+turtles (three-turtle and two-turtle groups; even groups sink on a
+6.4 s cycle and stop supporting the frog while submerged), a median,
+five road lanes (trucks at both ends, cars between, the middle one
+fast) and the start bank.
+
+- The frog hops on an 8x4 grid: tap the big D-pad on the phone for one
+  hop, hold to repeat every 140 ms; arrow keys and queued key presses
+  work too. On the river it is carried in 1/256 px by its log or
+  turtles. Water, traffic, the hedge, an already-filled bay, being
+  carried off the edge or the 30 s clock cost a life (three frogs,
+  an extra every 5000 points).
+- 10 points a new row forward, 50 a home plus 10 a second left on the
+  clock, 200 for the bonus fly that visits an empty bay now and then,
+  1000 and a level for filling all five bays. Each level's lanes run
+  12% faster (to a cap) with tighter gaps. Game over restarts at once
+  from Start or a hop.
+- No allocation: the state is one small struct, lanes are a flash
+  table plus a phase each, and objects repeat every period px, so a
+  seed and an input sequence replay the same game.
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all six
   games (plus Pong's 2nd-player join) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
@@ -118,13 +144,15 @@ prototype so nothing on the wire changes.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
   left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
+  drop, Drop; Snake and Frogger: a D-pad, Frogger's extra large;
+  arrow keys and space work too), Serve / Drop /
   Restart, hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G f` start Pong / Breakout / Tetris / Snake /
+  Prince of Persia / Frogger, `X` end, `B <0..63>` the held-button mask
+  (Prince, and Frogger's D-pad), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -169,7 +197,14 @@ play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
 door, timeout, death, a 20 000-tick determinism soak, drawing every room,
 the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
-scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
+scripted player that finishes the whole dungeon. `tests/test_frogger.c`:
+lane directions, speeds and level scaling, grid hops and their queue,
+D-pad tap/hold repeat, traffic death and respawn, log carrying, open
+water, carried off the edge, diving turtles, home scoring with the time
+bonus and the fly, filled-bay and hedge deaths, level clear, the extra
+life, timeout, game over and restart, drawing, a 100 000-tick random
+soak with invariants and a deterministic replay, and the arcade wiring
+(`G f`, `B` mask, `K` keys, status JSON). `tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it
