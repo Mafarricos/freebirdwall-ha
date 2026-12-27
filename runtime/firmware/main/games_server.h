@@ -44,7 +44,7 @@ void fw_dashboard_hint(uint32_t ms);
 bool fw_games_active(void);
 
 /* The game now on and its score, for the Home Assistant sensors
- * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"none", score
+ * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"centipede"/"none", score
  * "3-5" for Pong, the points otherwise, "" when no game is on. */
 void fw_games_status(char *game, size_t game_cap, char *score, size_t score_cap);
 
