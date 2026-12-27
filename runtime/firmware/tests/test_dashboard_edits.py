@@ -5,9 +5,11 @@ working copy, but EDITABLE.owned_config did not list those keys, so
 edits() never sent them. Changing only the quiet rotation (reported:
 only Matrix on, everything else off) left the "Unsaved changes" bar up
 forever, and saving anything else silently reverted the quiet choice.
-auto_update had the same hole. This exercises edits() in node with
-exactly the reported combination: only Matrix on, the rest off, then
-the wall's answer applied back, after which nothing is left dirty.
+auto_update had the same hole. The hole hit every quiet combination,
+not just the reported one, so this exercises edits() in node with all
+128 combinations of the seven quiet checkboxes (none on = Blank,
+only Matrix on, all on, and everything between), each saved and read
+back with the wall's answer applied, after which nothing is dirty.
 
     py runtime/firmware/tests/test_dashboard_edits.py
 """
@@ -41,37 +43,40 @@ if (helpers && block) {
     .forEach(k => check(EDITABLE.owned_config.includes(k),
                         'EDITABLE.owned_config lists ' + k));
 
-  // Reported case: no quiet keys stored yet (defaults HA + YouTube),
-  // the user ticks only Matrix. The first tick stores the whole set.
-  st.base = {display_config: {}, request_config: {},
-             owned_config: {progress_bar: true}};
-  st.work = clone(st.base);
-  Object.assign(st.work.owned_config, {
-    quiet_ha: false, quiet_youtube: false, quiet_matrix: true,
-    quiet_clock: false, quiet_weather: false, quiet_show_text: false,
-    quiet_dots: false});
-  check(!same(st.work, st.base), 'only-Matrix change is dirty before save');
-  const e = edits();
-  check(e.owned_config && e.owned_config.quiet_matrix === true &&
-        e.owned_config.quiet_ha === false &&
-        e.owned_config.quiet_youtube === false &&
-        e.owned_config.quiet_clock === false &&
-        e.owned_config.quiet_weather === false &&
-        e.owned_config.quiet_show_text === false &&
-        e.owned_config.quiet_dots === false,
-        'edits() sends the whole only-Matrix quiet set: ' + JSON.stringify(e));
-
-  // The wall stores the edit and answers with the full document; the
-  // dashboard reloads base/work from it, so nothing stays dirty and
-  // re-reading shows only Matrix on.
-  const stored = clone(st.base);
-  Object.assign(stored.owned_config, e.owned_config);
-  st.base = clone(stored); st.work = clone(stored);
-  check(same(st.work, st.base), 'dirty clears after save and reload');
-  check(st.work.owned_config.quiet_matrix === true &&
-        st.work.owned_config.quiet_ha === false &&
-        st.work.owned_config.progress_bar === true,
-        'only Matrix persists, other settings kept');
+  // Every combination of the seven quiet checkboxes, starting each
+  // time from no quiet keys stored yet (defaults HA + YouTube): the
+  // first tick stores the whole set. Covers none on (Blank), the
+  // reported only-Matrix case, each one alone, all on, and every
+  // mixture between. Each combination must be dirty before save,
+  // edits() must send the whole set, and after the wall stores it
+  // and answers with the full document, reloading base/work from
+  // that answer must clear dirty and show the same combination,
+  // with unrelated settings kept.
+  const QUIET = ['quiet_ha', 'quiet_youtube', 'quiet_matrix', 'quiet_clock',
+                 'quiet_weather', 'quiet_show_text', 'quiet_dots'];
+  for (let mask = 0; mask < 128; mask++) {
+    const combo = {};
+    QUIET.forEach((k, i) => { combo[k] = !!(mask & (1 << i)); });
+    const label = 'quiet mask ' + mask + ' (' +
+      QUIET.filter(k => combo[k]).join('+') + ')';
+    st.base = {display_config: {}, request_config: {},
+               owned_config: {progress_bar: true}};
+    st.work = clone(st.base);
+    Object.assign(st.work.owned_config, combo);
+    check(!same(st.work, st.base), label + ': dirty before save');
+    const e = edits();
+    check(e.owned_config &&
+          QUIET.every(k => e.owned_config[k] === combo[k]),
+          label + ': edits() sends the whole quiet set: ' +
+          JSON.stringify(e));
+    const stored = clone(st.base);
+    Object.assign(stored.owned_config, e.owned_config);
+    st.base = clone(stored); st.work = clone(stored);
+    check(same(st.work, st.base), label + ': dirty clears after save');
+    check(QUIET.every(k => st.work.owned_config[k] === combo[k]) &&
+          st.work.owned_config.progress_bar === true,
+          label + ': combination persists, other settings kept');
+  }
 
   // The quiet message and auto_update travel the same way.
   st.work.owned_config.quiet_show_text = true;
