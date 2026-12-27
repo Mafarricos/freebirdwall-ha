@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Prince of Persia and Centipede for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -253,6 +253,83 @@ void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
  * Out of range is '.' (rooms connect sideways; the pit falls out below).
  * Exposed for tests. */
 char fw_masmorra_tile(int room, int col, int row);
+
+/* ------------------------------------------------------------ Centipede */
+
+/* The arcade shooter on Snake's 32x14 grid of 4 px cells under an 8 px
+ * HUD strip: a segmented centipede winds down through a mushroom field,
+ * reversing and dropping a row at every mushroom or wall; shooting a
+ * segment turns it into a mushroom and splits the chain (the next segment
+ * becomes a head). The player roams the bottom four rows and fires up;
+ * a spider hunts in the player's zone eating mushrooms, a flea drops
+ * from the top leaving mushrooms behind when the player's zone runs low,
+ * and a scorpion crosses the field poisoning mushrooms (a segment that
+ * touches one dives straight down). Classic scoring: mushroom 1, body
+ * segment 10, head 100, flea 200, spider 300/600/900 by range, scorpion
+ * 1000, an extra life every 10000. Later levels trade body length for
+ * extra lone heads and speed. Held buttons (FW_HELD_*): arrows move,
+ * ATTACK fires. Positions: cells for the centipede and mushrooms,
+ * 1/256 px for the player, bullets and the three visitors. No allocation;
+ * mushrooms pack two to a byte (4 bits: hit points 0-4 plus a poison bit). */
+#define FW_CENTIPEDE_COLS 32
+#define FW_CENTIPEDE_ROWS 14
+#define FW_CENTIPEDE_CELL 4
+#define FW_CENTIPEDE_TOP 8          /* HUD strip, panel px */
+#define FW_CENTIPEDE_PLAYER_ROW 10  /* player zone: rows 10..13 */
+#define FW_CENTIPEDE_LIVES 3
+#define FW_CENTIPEDE_SEGMENTS 12    /* segments a level starts with */
+#define FW_CENTIPEDE_MAX_SEGMENTS 16
+#define FW_CENTIPEDE_BULLETS 4
+#define FW_CENTIPEDE_MUSHROOM_HP 4
+#define FW_CENTIPEDE_POISON 8       /* poison bit in a mushroom nibble */
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    uint32_t score;
+    int lives, level;
+    uint32_t next_extra;            /* score of the next extra life */
+    int32_t player_x, player_y;     /* top-left, 1/256 px, panel coords */
+    struct FwCentipedeSegment {
+        int8_t x, y;                /* cell */
+        int8_t dir;                 /* -1 left, +1 right */
+        int8_t vy;                  /* +1 descending, -1 bouncing in the player zone */
+        uint8_t delay;              /* steps until it enters (lone heads) */
+        bool head, alive, diving;   /* diving: poisoned, straight down */
+    } seg[FW_CENTIPEDE_MAX_SEGMENTS];
+    uint8_t mush[FW_CENTIPEDE_ROWS][FW_CENTIPEDE_COLS / 2];  /* nibbles, see above */
+    struct FwCentipedeBullet {
+        bool alive;
+        int x;                      /* panel px */
+        int32_t y;                  /* 1/256 px */
+    } bullet[FW_CENTIPEDE_BULLETS];
+    /* the three visitors; x/y/vx/vy in 1/256 px (per tick), panel coords */
+    struct FwCentipedeVisitor {
+        bool alive;
+        int32_t x, y, vx, vy;
+        int hp;
+        int timer;                  /* ticks until it may appear */
+    } spider, flea, scorpion;
+    int step;                       /* ticks since the last centipede step */
+    int fire_cd;                    /* ticks until the next shot */
+    uint8_t prev_held;              /* for the restart edge */
+    int wait;                       /* READY: ticks until it starts */
+    uint32_t ticks;
+} FwCentipede;
+
+void fw_centipede_init(FwCentipede *g, int width, int height, uint32_t seed);
+void fw_centipede_tick(FwCentipede *g, const FwGameInput *in);   /* uses p[0].held */
+void fw_centipede_draw(const FwCentipede *g, const FwSurface *s);
+/* Mushroom nibble at a cell: 0 none, else hit points 1..4, plus
+ * FW_CENTIPEDE_POISON when poisoned. Out of range reads 0 and ignores
+ * writes. Exposed for tests. */
+int fw_centipede_mushroom(const FwCentipede *g, int col, int row);
+void fw_centipede_set_mushroom(FwCentipede *g, int col, int row, int nibble);
+/* Segments still alive (entered or not). */
+int fw_centipede_segments_left(const FwCentipede *g);
+/* Ticks per centipede step at this level with this many segments left. */
+int fw_centipede_step_ticks(int level, int segments_left);
 #ifdef __cplusplus
 }
 #endif

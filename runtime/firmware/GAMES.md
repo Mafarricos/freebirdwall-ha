@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia and Centipede
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All six are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -105,10 +105,36 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Centipede (`fw_centipede.c`)
+
+- Snake's 32×14 grid of 4 px cells under an 8 px HUD strip (score, lives,
+  level); the player roams the bottom four rows (dashed line) and fires up,
+  holding FIRE for a stream of up to four bullets.
+- A 12-segment centipede enters along the top and winds down through ~36
+  mushrooms (4 hit points each, caps recolouring each level), reversing and
+  dropping a row at every mushroom or wall, and bouncing inside the player's
+  zone once it gets there. Shooting a segment turns it into a mushroom and
+  splits the chain — the segment behind the gap becomes a new head. The step
+  quickens from 120 ms a cell as levels rise and the chain thins (40 ms
+  floor); later levels trade body length for staggered lone heads.
+- The visitors: a **spider** zigzags through the player's zone eating
+  mushrooms (300/600/900 points by how close it is when shot), a **flea**
+  drops from the top leaving mushrooms behind when the player's zone runs
+  low (two hits, 200), and from level 2 a **scorpion** crosses the field
+  poisoning mushrooms (1000) — a segment that touches a poisoned mushroom
+  dives straight down at the player.
+- Classic scoring: mushroom 1, body segment 10, head 100, extra life every
+  10000; damaged mushrooms grow back whole for 5 points each between lives
+  and levels. Touching anything that moves costs a life; three lives.
+- Controls are held buttons (`B <0..63>`, `FW_HELD_*`): a big D-pad plus a
+  full-width FIRE button on the phone; arrow keys + space/X on a keyboard.
+  Protocol `G e`, game id `centipede`. No allocation: the state is one
+  544-byte struct (mushrooms pack two to a byte).
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all six
   games (plus Pong's 2nd-player join) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
@@ -118,13 +144,15 @@ prototype so nothing on the wire changes.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
   left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
+  drop, Drop; Snake: a D-pad; Prince: run/jump/attack/block; Centipede: a
+  D-pad plus FIRE; arrow keys and space work too), Serve / Drop /
   Restart, hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G e` start Pong / Breakout / Tetris / Snake /
+  Prince of Persia / Centipede, `X` end, `B <0..63>` the held-button mask
+  (Prince/Centipede), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -169,7 +197,14 @@ play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
 door, timeout, death, a 20 000-tick determinism soak, drawing every room,
 the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
-scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
+scripted player that finishes the whole dungeon. `tests/test_centipede.c`:
+mushroom packing, the drop-and-reverse rule at mushrooms and walls, the
+player-zone bounce, poison dives, player clamping, mushroom damage, chain
+splits and head/body scoring, spider/flea/scorpion behaviour and scoring,
+death, game over and restart, level clear with mushroom restore and the
+extra life, a 30 000-tick determinism soak with invariants, a scripted
+gunner that reaches level 4, drawing, and the arcade wiring (`G e`, status
+JSON, second-phone held buttons). `tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it
