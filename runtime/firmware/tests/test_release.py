@@ -66,7 +66,19 @@ def main():
     check(m['built'] == release_update.built_stamp(release_update.package_owned.app_description(image)),
           'built stamp from the image')
     check(len(m['built']) == 19 and m['built'][4] == '-' and m['built'][10] == 'T', 'built stamp shape %r' % m['built'])
-    check(m['path'].startswith('/freebirdwall/firmware/') and ' ' not in m['path'], 'image path on the site')
+    check(m['path'].startswith(release_update.SITE_PREFIX) and ' ' not in m['path'], 'image path on the site')
+    # The manifest names the build inside the image: version is the build id
+    # read from its app description, duplicated unsigned as build_id.
+    check(m['version'] == release_update.package_owned.app_description(image)['version'],
+          'manifest version from the image')
+    check(release_update.build_id('2026.12.27-1035·c28e2f0') == '2026.12.27-1035·c28e2f0',
+          'build id shape')
+    check(release_update.build_id('1') is None, 'legacy version is not a build id')
+    check(m.get('build_id') == release_update.build_id(m['version']),
+          'build_id duplicates a build-id version, absent for a legacy one')
+    check('2026.12.27-1035·c28e2f0'.encode('utf-8') in
+          release_update.signed_text(dict(m, version='2026.12.27-1035·c28e2f0')),
+          'signed text carries the build id as UTF-8')
     with tempfile.TemporaryDirectory() as tmp:
         exe = build_checker(Path(tmp))
 

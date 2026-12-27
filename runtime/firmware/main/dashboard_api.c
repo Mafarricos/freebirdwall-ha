@@ -248,13 +248,14 @@ static esp_err_t factory_reset_post(httpd_req_t *req){
 /* Firmware updates from the website (web_update.h). */
 static esp_err_t firmware_send(httpd_req_t *req, const char *status){
     FwWebUpdateStatus u;
-    char b[640];
+    char b[768];
     fw_web_update_status(&u);
     snprintf(b, sizeof b,
-             "{\"state\":\"%s\",\"error\":\"%s\",\"running\":\"%s\",\"running_built\":\"%s\","
-             "\"available\":\"%s\",\"available_built\":\"%s\",\"newer\":%s,\"keyed\":%s,\"checked\":%u,"
+             "{\"state\":\"%s\",\"error\":\"%s\",\"running\":\"%s\",\"build_id\":\"%s\",\"running_built\":\"%s\","
+             "\"available\":\"%s\",\"available_build_id\":\"%s\",\"available_built\":\"%s\",\"newer\":%s,\"keyed\":%s,\"checked\":%u,"
              "\"done\":%u,\"total\":%u}",
-             u.state, u.error, u.running, u.running_built, u.available, u.available_built, u.newer ? "true" : "false",
+             u.state, u.error, u.running, u.running_build_id, u.running_built, u.available, u.available_build_id,
+             u.available_built, u.newer ? "true" : "false",
              u.keyed ? "true" : "false", (unsigned)u.checked, (unsigned)u.done, (unsigned)u.total);
     return reply(req, status, b);
 }

@@ -38,6 +38,10 @@ typedef struct {
     const char *error;        /* plain words, "" when none */
     char running[33], running_built[20];
     char available[33], available_built[20];   /* "" before a check found one */
+    /* The same two versions when they are build ids (build_id.h:
+     * "2026.12.27-1035·c28e2f0"), "" for a legacy version like "1".
+     * Display only: newer still compares running_built/available_built. */
+    char running_build_id[33], available_build_id[33];
     bool newer;               /* available is newer than running */
     bool keyed;               /* this image carries its key (needed to install) */
     uint32_t checked;         /* unix seconds of the last check, 0 never */

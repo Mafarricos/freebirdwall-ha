@@ -17,6 +17,7 @@ extern "C" {
 #include "update_key.h"         /* the project's update key, public half */
 #include "owner_update.h"
 #include "owner_descriptor.h"
+#include "build_id.h"
 #include "settings_store.h"
 #include "feed.h"
 #include "memory_probe.h"
@@ -392,10 +393,14 @@ extern "C" void fw_web_update_status(FwWebUpdateStatus *out){
     out->state = s_state;
     out->error = s_error;
     running(out->running, out->running_built);
+    if (fw_build_id_valid(out->running))
+        std::snprintf(out->running_build_id, sizeof out->running_build_id, "%s", out->running);
     lock();
     if (s_have) {
         std::snprintf(out->available, sizeof out->available, "%s", s_m.version);
         std::snprintf(out->available_built, sizeof out->available_built, "%s", s_m.built);
+        if (fw_build_id_valid(out->available))
+            std::snprintf(out->available_build_id, sizeof out->available_build_id, "%s", out->available);
     }
     out->newer = newer_locked();
     unlock();

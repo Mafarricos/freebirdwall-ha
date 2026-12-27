@@ -1435,11 +1435,13 @@ function appText(a){var r={ok:'Up to date with the app',network:'Could not reach
 function appAsk(){if(key)api('/api/settings/import?check=1').catch(function(){})}
 /* ------------------------------------------------------------ firmware (UPDATES.md "Updates from the website") */
 function fwDay(b){return b?b.slice(0,10):''}
-function fwText(f){var t='Installed: '+f.running+(f.running_built?' (built '+fwDay(f.running_built)+')':'')+'. ';
+/* A build id (2026.12.27-1035·c28e2f0) already says when and from what; a legacy version needs its build day. */
+function fwName(id,ver,built){return id?id:ver+(built?' (built '+fwDay(built)+')':'')}
+function fwText(f){var t='Installed: '+fwName(f.build_id,f.running,f.running_built)+'. ';
  if(f.state==='downloading')return t+'Downloading '+(f.total?Math.floor(100*f.done/f.total):0)+'%\u2026 the wall restarts when it is done.';
  if(f.state==='installing')return t+'Installing\u2026 the wall restarts in a moment.';
  if(f.state==='checking')return t+'Checking\u2026';
- if(f.newer)t+='Available: '+f.available+' (built '+fwDay(f.available_built)+').';
+ if(f.newer)t+='Available: '+fwName(f.available_build_id,f.available,f.available_built)+'.';
  else if(f.checked)t+='This is the newest version.';
  if(f.state==='failed'&&f.error)t+=' Last try: '+f.error+'.';
  if(!f.keyed)t+=' Updates need one install with the USB installer first.';

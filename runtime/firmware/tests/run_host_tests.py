@@ -189,6 +189,10 @@ TESTS = {
         'sources': [HERE / 'test_ha_format.c'],
         'includes': [FIRMWARE / 'main'],
     },
+    'test_build_id': {
+        'sources': [HERE / 'test_build_id.c'],
+        'includes': [FIRMWARE / 'main'],
+    },
     'test_quiet': {
         'sources': [HERE / 'test_quiet.c'],
         'includes': [FIRMWARE / 'components/fw_feed/include'],
