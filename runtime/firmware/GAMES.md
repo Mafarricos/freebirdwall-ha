@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia and Asteroids
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All six are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -105,10 +105,36 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Asteroids (`fw_asteroids.c`)
+
+Vector Asteroids for the owner's wall, drawn as line polygons (no original
+assets): a ship that rotates, thrusts, fires and hyperspaces on a field that
+wraps on both axes under an 8 px HUD (score, level, reserve ships, a dot
+when hyperspace is ready), over a fixed starfield.
+
+- Rocks split large -> medium -> small (20/50/100 points), tumbling as they
+  drift; four large rocks on level 1, one more a level up to six, a little
+  faster each level. 24 rock slots is exactly the worst case of six large
+  rocks splitting all the way down. Clearing the field starts the next
+  level; three ships, an extra one every 10000.
+- A saucer crosses now and then, zigzagging and shooting: the big one
+  (200 points) fires at random, the small pink one (1000, from level 2)
+  aims at the ship with an error that shrinks as levels rise. Its shots
+  break rocks (no score) and kill the ship; ramming it kills both.
+- Controls are held buttons, sent as a mask (`B <0..63>`, `FW_HELD_*`):
+  left/right rotate, up thrusts (with a flickering flame), attack fires
+  (hold for auto, six shots at a time), hyperspace jumps to a random spot
+  with a short grace to see where you landed — a rock still there when it
+  runs out kills you, and it needs 2 s to recharge. Big buttons on the
+  phone page; arrow keys + space/X fire, C or down hyperspace on a
+  keyboard. The ship returns to the centre once it is clear, blinking
+  while untouchable.
+- No allocation, per frame or otherwise: the state is one 832-byte struct.
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all six
   games (plus Pong's 2nd-player join) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
@@ -124,7 +150,9 @@ prototype so nothing on the wire changes.
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
   `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  Prince of Persia, `G a` Asteroids, `X` end, `B <0..63>` the held-button
+  mask (Prince; Asteroids: left/right/up=thrust, attack=fire,
+  block/down=hyperspace), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -169,7 +197,14 @@ play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
 door, timeout, death, a 20 000-tick determinism soak, drawing every room,
 the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
-scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
+scripted player that finishes the whole dungeon. `tests/test_asteroids.c`:
+spawn safety, rotate/thrust/speed cap/wrap, fire cooldown and shot limit,
+splitting and scoring down the sizes, ship death, respawn, game over and
+restart, level clear, the 10000 extra ship, hyperspace and its cooldown,
+the saucer arriving, being shot, aiming, killing and leaving, drawing
+(HUD, ship, banner), the arcade wiring (`G a`, `B` mask and its rejects,
+status JSON), and two 200 000-tick random soaks that must replay
+identically with every rock and the ship inside the field. `tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it

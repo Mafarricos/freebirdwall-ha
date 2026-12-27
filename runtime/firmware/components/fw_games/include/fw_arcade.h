@@ -35,6 +35,7 @@ typedef enum {
     FW_ARCADE_TETRIS,
     FW_ARCADE_SNAKE,
     FW_ARCADE_MASMORRA,
+    FW_ARCADE_ASTEROIDS,
 } FwArcadeGame;
 
 #define FW_ARCADE_KEY_QUEUE 16
@@ -47,6 +48,7 @@ typedef struct {
     FwTetris tetris;
     FwSnake snake;
     FwMasmorra masmorra;
+    FwAsteroids asteroids;
     uint8_t keys[FW_ARCADE_KEY_QUEUE];   /* FwGameKey ring, oldest at key_head */
     uint8_t key_head, key_count;
     FwGamePlayer player[FW_ARCADE_PLAYERS];
@@ -79,7 +81,8 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s);
 /* {"game":"pong","phase":"playing","you":0,"players":2,"score":[3,5]} or for
  * Breakout "score":120,"lives":3,"level":1, Tetris "score":..,"lines":..,
  * "level":.., Snake "score":..,"length":.., Prince "hp":..,"time":..,
- * "room":..,"won":..; "game":"none" when off. Returns
+ * "room":..,"won":.., Asteroids "score":..,"lives":..,"level":..;
+ * "game":"none" when off. Returns
  * the full length (like snprintf). */
 size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap);
 

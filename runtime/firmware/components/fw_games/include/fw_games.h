@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Prince of Persia and Asteroids for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -253,6 +253,77 @@ void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
  * Out of range is '.' (rooms connect sideways; the pit falls out below).
  * Exposed for tests. */
 char fw_masmorra_tile(int room, int col, int row);
+
+/* ------------------------------------------------------------ Asteroids */
+
+/* Vector Asteroids for the owner's wall: rotate / thrust / fire / hyperspace
+ * from held buttons (FW_HELD_LEFT/RIGHT/UP/ATTACK/BLOCK), rocks that split
+ * large -> medium -> small, an occasional saucer (the small one aims), extra
+ * ship every 10000. The field wraps on both axes under an 8 px HUD strip.
+ * Positions in 1/256 px, fixed ticks, no allocation; the whole state is one
+ * small struct (24 rocks is the worst case: six large splitting all the way
+ * down). Shapes are drawn as line polygons, no original assets. */
+#define FW_ASTEROIDS_TOP 8            /* HUD strip, panel px */
+#define FW_ASTEROIDS_MAX_ROCKS 24
+#define FW_ASTEROIDS_MAX_SHOTS 6
+#define FW_ASTEROIDS_UFO_SHOTS 3
+#define FW_ASTEROIDS_DEBRIS 12
+#define FW_ASTEROIDS_LIVES 3
+#define FW_ASTEROIDS_EXTRA_LIFE 10000
+/* Rock sizes: 0 = no rock, else small / medium / large. */
+#define FW_ROCK_SMALL 1
+#define FW_ROCK_MEDIUM 2
+#define FW_ROCK_LARGE 3
+
+typedef struct {
+    int32_t x, y;                     /* 1/256 px */
+    int16_t vx, vy;                   /* 1/256 px a tick */
+    uint8_t size;                     /* FW_ROCK_* or 0 */
+    uint8_t shape;                    /* polygon seed */
+    uint8_t angle;                    /* 0..255, slow tumble */
+    int8_t spin;                      /* angle steps a tick */
+} FwAsteroidRock;
+
+typedef struct {
+    int32_t x, y;                     /* 1/256 px */
+    int16_t vx, vy;                   /* 1/256 px a tick */
+    int16_t ttl;                      /* ticks left, 0 = free slot */
+} FwAsteroidShot;
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    /* the ship: angle 0 = up, clockwise, 256 steps a turn */
+    int32_t ship_x, ship_y, ship_vx, ship_vy;
+    uint8_t angle;
+    bool ship_alive, thrusting;
+    int respawn;                      /* ticks until the ship may return */
+    int invuln;                       /* ticks of spawn/hyperspace grace */
+    int fire_cd, hyper_cd;
+    uint8_t prev_held;                /* for fire/hyperspace edges */
+    FwAsteroidRock rocks[FW_ASTEROIDS_MAX_ROCKS];
+    int rocks_left;
+    FwAsteroidShot shots[FW_ASTEROIDS_MAX_SHOTS];
+    FwAsteroidShot ufo_shots[FW_ASTEROIDS_UFO_SHOTS];
+    FwAsteroidShot debris[FW_ASTEROIDS_DEBRIS];
+    /* the saucer */
+    bool ufo_alive, ufo_small;
+    int32_t ufo_x, ufo_y, ufo_vx, ufo_vy;
+    int ufo_timer;                    /* ticks to spawn, then to next zigzag */
+    int ufo_fire_cd;
+    uint32_t score;
+    uint32_t next_extra;              /* score of the next extra ship */
+    int lives, level;
+    int wait;                         /* READY: ticks until play; OVER: ticks since */
+    uint32_t ticks;
+} FwAsteroids;
+
+void fw_asteroids_init(FwAsteroids *g, int width, int height, uint32_t seed);
+void fw_asteroids_tick(FwAsteroids *g, const FwGameInput *in);   /* uses p[0].held */
+void fw_asteroids_draw(const FwAsteroids *g, const FwSurface *s);
+/* Collision radius in px of a rock size (exposed for tests). */
+int fw_asteroids_rock_radius(int size);
 #ifdef __cplusplus
 }
 #endif
