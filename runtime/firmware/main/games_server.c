@@ -469,7 +469,7 @@ bool fw_games_start(void){
     c.ctrl_port = 32772;
     c.max_open_sockets = MAX_CLIENTS + 2;    /* the phones' game connections stay; the rest for pages */
     c.max_uri_handlers = 48;    /* 7 routes + /ws here + 34 dashboard API routes = 42; 40 silently dropped /api/mqtt */
-    c.stack_size = 6144;                      /* settings edits parse JSON */
+    c.stack_size = 5120;                      /* settings edits parse JSON */
     c.lru_purge_enable = true;
     c.backlog_conn = 2;                       /* connections waiting to be accepted hold their requests' memory */
     if (httpd_start(&s_server, &c) != ESP_OK) {

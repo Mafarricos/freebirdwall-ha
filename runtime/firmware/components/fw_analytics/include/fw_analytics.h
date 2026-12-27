@@ -31,7 +31,7 @@ extern "C" {
 #define FW_AN_DIM_TOP 6              /* types, origins and destinations per day */
 #define FW_AN_CODE 4                 /* airline code, 3 characters + NUL */
 #define FW_AN_RARE 16                /* recent rare aircraft sightings kept */
-#define FW_AN_GRID 64                /* heatmap grid side (64x64 cells, 4 KiB) */
+#define FW_AN_GRID 64                /* heatmap grid side (64x64 cells, 4 bits each: 2 KiB) */
 #define FW_AN_TRACKS 128             /* active aircraft tracks for path segments */
 
 enum {
@@ -105,7 +105,7 @@ typedef struct {
     uint32_t since;                  /* first position timestamp, 0 = none */
     uint16_t scale;                  /* count multiplier (>= 1) */
     uint16_t points;                 /* plotted position updates (clamped) */
-    uint8_t cells[FW_AN_GRID * FW_AN_GRID];
+    uint8_t cells[FW_AN_GRID * FW_AN_GRID / 2]; /* two 4-bit counts per byte; scale doubles at 14 */
 } FwAnHeat;
 
 typedef struct {
@@ -136,6 +136,12 @@ typedef struct {
 } FwAnObs;
 
 void fw_an_init(FwAnalytics *a);
+
+/* One heatmap cell count (0..15, times heat.scale), by row-major index. */
+static inline uint8_t fw_an_heat_cell(const FwAnalytics *a, int idx){
+    uint8_t b = a->heat.cells[idx >> 1];
+    return (idx & 1) ? (uint8_t)(b >> 4) : (uint8_t)(b & 0x0F);
+}
 
 /* Identity of a flight for deduplication: the ICAO hex address when known,
  * else the callsign, else the registration (FNV-1a, never 0). */
@@ -198,7 +204,7 @@ size_t fw_an_json(const FwAnalytics *a, char *buf, size_t cap);
  * heatmap and totals (not the dedup/track tables), versioned, with CRC-32.
  * fw_an_save returns bytes written (0 if cap too small); fw_an_load returns
  * false, leaving `a` untouched, on any mismatch. */
-#define FW_AN_BLOB_MAX 16384          /* ~9.3 KiB of counts + a dense 4 KiB heat grid */
+#define FW_AN_BLOB_MAX 16384          /* ~9.3 KiB of counts + a dense 2 KiB packed heat grid */
 size_t fw_an_save(const FwAnalytics *a, uint8_t *buf, size_t cap);
 bool fw_an_load(FwAnalytics *a, const uint8_t *buf, size_t len);
 
