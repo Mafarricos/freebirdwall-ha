@@ -58,6 +58,11 @@ static void start(FwArcade *a, FwArcadeGame game, uint32_t now){
     case FW_ARCADE_TETRIS: fw_tetris_init(&a->tetris, a->width, a->height, a->seed); break;
     case FW_ARCADE_SNAKE: fw_snake_init(&a->snake, a->width, a->height, a->seed); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_init(&a->masmorra, a->width, a->height, a->seed); break;
+    case FW_ARCADE_SOKOBAN: fw_sokoban_init(&a->sokoban, a->width, a->height, a->seed); break;
+    case FW_ARCADE_2048:
+        fw_2048_init(&a->game2048, a->width, a->height, a->seed);
+        a->game2048.best = a->best_2048;   /* the session record survives restarts */
+        break;
     case FW_ARCADE_OFF: break;
     }
     a->game = game;
@@ -91,6 +96,8 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         case 't': start(a, FW_ARCADE_TETRIS, now); break;
         case 's': start(a, FW_ARCADE_SNAKE, now); break;
         case 'm': start(a, FW_ARCADE_MASMORRA, now); break;
+        case 'k': start(a, FW_ARCADE_SOKOBAN, now); break;
+        case '2': start(a, FW_ARCADE_2048, now); break;
         default: return false;
         }
         break;
@@ -98,7 +105,7 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         /* one key press for the cell games; any joined phone may send it, so
          * a second phone can join in or take over. Queued in order and fed
          * one a tick; a full queue drops the newest press. */
-        static const char codes[] = "lrudof";
+        static const char codes[] = "lrudofzn";
         const char *hit;
         if (len != 3 || msg[1] != ' ' || !(hit = strchr(codes, msg[2]))) return false;
         if (a->key_count < FW_ARCADE_KEY_QUEUE) {
@@ -146,6 +153,8 @@ static FwGamePhase phase(const FwArcade *a){
     case FW_ARCADE_TETRIS: return a->tetris.phase;
     case FW_ARCADE_SNAKE: return a->snake.phase;
     case FW_ARCADE_MASMORRA: return a->masmorra.phase;
+    case FW_ARCADE_SOKOBAN: return a->sokoban.phase;
+    case FW_ARCADE_2048: return a->game2048.phase;
     case FW_ARCADE_OFF: return FW_GAME_READY;
     }
     return FW_GAME_READY;
@@ -207,6 +216,23 @@ static void tick(FwArcade *a){
         if (hp != a->masmorra.hp || room != a->masmorra.room) ++a->serial;
         break;
     }
+    case FW_ARCADE_SOKOBAN: {
+        int level = a->sokoban.level, moves = a->sokoban.moves, on = a->sokoban.on_target;
+        in.p[0] = solo_player(a);
+        fw_sokoban_tick(&a->sokoban, &in);
+        if (level != a->sokoban.level || moves != a->sokoban.moves ||
+            on != a->sokoban.on_target) ++a->serial;
+        break;
+    }
+    case FW_ARCADE_2048: {
+        uint32_t score = a->game2048.score;
+        int moves = a->game2048.moves;
+        in.p[0] = solo_player(a);
+        fw_2048_tick(&a->game2048, &in);
+        a->best_2048 = a->game2048.best;
+        if (score != a->game2048.score || moves != a->game2048.moves) ++a->serial;
+        break;
+    }
     case FW_ARCADE_OFF:
         break;
     }
@@ -241,6 +267,8 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s){
     case FW_ARCADE_TETRIS: fw_tetris_draw(&a->tetris, s); break;
     case FW_ARCADE_SNAKE: fw_snake_draw(&a->snake, s); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_draw(&a->masmorra, s); break;
+    case FW_ARCADE_SOKOBAN: fw_sokoban_draw(&a->sokoban, s); break;
+    case FW_ARCADE_2048: fw_2048_draw(&a->game2048, s); break;
     case FW_ARCADE_OFF: break;
     }
 }
@@ -282,6 +310,23 @@ size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap){
                      phases[a->masmorra.phase], slot, players(a), a->masmorra.hp,
                      (a->masmorra.time_left * FW_GAME_TICK_MS + 999) / 1000,
                      a->masmorra.room + 1, a->masmorra.won ? "true" : "false");
+        break;
+    case FW_ARCADE_SOKOBAN:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"sokoban\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"level\":%d,"
+                     "\"levels\":%d,\"moves\":%d,\"pushes\":%d,\"boxes\":%d,\"on\":%d}",
+                     phases[a->sokoban.phase], slot, players(a), a->sokoban.level + 1,
+                     FW_SOKOBAN_LEVELS, a->sokoban.moves, a->sokoban.pushes,
+                     a->sokoban.boxes, a->sokoban.on_target);
+        break;
+    case FW_ARCADE_2048:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"2048\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":%lu,"
+                     "\"best\":%lu,\"max\":%lu,\"won\":%s}",
+                     phases[a->game2048.phase], slot, players(a),
+                     (unsigned long)a->game2048.score, (unsigned long)a->game2048.best,
+                     (unsigned long)(a->game2048.max_exp ? 1u << a->game2048.max_exp : 0),
+                     a->game2048.won ? "true" : "false");
         break;
     default:
         n = 0;

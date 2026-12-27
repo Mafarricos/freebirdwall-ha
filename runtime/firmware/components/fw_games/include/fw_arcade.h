@@ -6,14 +6,16 @@
  * WebSocket messages and the panel task advances and draws it.
  *
  * Phone -> board messages (text, one per WebSocket frame):
- *   "G p" / "G b" / "G t" / "G s" / "G m"  start Pong / Breakout / Tetris /
- *                      Snake / Prince of Persia
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G k" / "G 2"  start Pong /
+ *                      Breakout / Tetris / Snake / Prince of Persia /
+ *                      Sokoban / 2048
  *   "B <0..63>"    held-button mask (FW_HELD_*), sent on every change
  *   "X"  end the game
  *   "T <px>"       drag: paddle centre at px (-1 = finger lifted)
  *   "D <-1|0|1>"   held direction             "A"  serve / start again
- *   "K <l|r|u|d|o|f>"  key press (Tetris/Snake): left/right/up/down,
- *                      rotate, hard drop; queued, one fed a tick
+ *   "K <l|r|u|d|o|f|z|n>"  key press (cell games): left/right/up/down,
+ *                      rotate (Sokoban: next level), hard drop, undo,
+ *                      restart; queued, one fed a tick
  * Board -> phone: fw_arcade_status() JSON. */
 #include <stdbool.h>
 #include <stddef.h>
@@ -35,6 +37,8 @@ typedef enum {
     FW_ARCADE_TETRIS,
     FW_ARCADE_SNAKE,
     FW_ARCADE_MASMORRA,
+    FW_ARCADE_SOKOBAN,
+    FW_ARCADE_2048,
 } FwArcadeGame;
 
 #define FW_ARCADE_KEY_QUEUE 16
@@ -47,6 +51,9 @@ typedef struct {
     FwTetris tetris;
     FwSnake snake;
     FwMasmorra masmorra;
+    FwSokoban sokoban;
+    Fw2048 game2048;
+    uint32_t best_2048;          /* 2048 session record, kept between starts */
     uint8_t keys[FW_ARCADE_KEY_QUEUE];   /* FwGameKey ring, oldest at key_head */
     uint8_t key_head, key_count;
     FwGamePlayer player[FW_ARCADE_PLAYERS];
@@ -79,7 +86,9 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s);
 /* {"game":"pong","phase":"playing","you":0,"players":2,"score":[3,5]} or for
  * Breakout "score":120,"lives":3,"level":1, Tetris "score":..,"lines":..,
  * "level":.., Snake "score":..,"length":.., Prince "hp":..,"time":..,
- * "room":..,"won":..; "game":"none" when off. Returns
+ * "room":..,"won":..; Sokoban "level":..,"levels":..,"moves":..,
+ * "pushes":..,"boxes":..,"on":..; 2048 "score":..,"best":..,"max":..,
+ * "won":..; "game":"none" when off. Returns
  * the full length (like snprintf). */
 size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap);
 

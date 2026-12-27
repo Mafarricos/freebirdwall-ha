@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia, Sokoban and 2048
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All seven are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -105,10 +105,38 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Sokoban (`fw_sokoban.c`)
+
+- Push every crate onto a green target ring. Six hand-made levels (written
+  for this project, 2–5 crates, at most 14×8 cells of 7 px under an 8 px
+  HUD with level, crates on target and moves), centred on the panel.
+  Crates on target turn green; a crate wedged in a corner off target turns
+  red — it can never move again.
+- Swipe on the phone pad or tap/hold the D-pad to step (holding repeats);
+  **Undo** takes back up to 256 moves (pushes included), **Restart**
+  resets the level, **Next** skips it. Clearing a level banners for 1.5 s
+  and moves on; clearing the last shows `YOU WIN!` with the total moves.
+  Arrow keys step, Z undoes, N restarts on a keyboard.
+- No allocation: walls and targets are bit rows, the undo history is a
+  fixed 256-byte ring in the 376-byte state struct.
+
+## 2048 (`fw_2048.c`)
+
+- The 4×4 board fills the left 64×64 (16 px tiles, the value in a tiny
+  3×5 font — `2048` fits, `32K` stands in past 8192); score, session best
+  and biggest tile on the right. Merged and spawned tiles flash an outline.
+- Swipe or D-pad slides; equal tiles merge once per move and score their
+  new value; a 2 (90%) or 4 (10%) spawns after every move that changed
+  the board, and a slide that changes nothing spawns nothing.
+- Making 2048 banners `2048!` for 2 s and play carries on for a bigger
+  tile; no slide left is game over. **Restart** (or N) starts again and
+  keeps the session best, which also survives leaving and re-entering the
+  game while the board stays up. 64-byte state, no allocation.
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all seven
   games (plus Pong's 2nd-player join) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
@@ -118,16 +146,20 @@ prototype so nothing on the wire changes.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
   left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
+  drop, Drop; Snake: a D-pad; Sokoban: a D-pad plus Undo / Restart / Next
+  and a swipe pad; 2048: a D-pad and a swipe pad; arrow keys and space
+  work too), Serve / Drop /
   Restart, hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G k` / `G 2` start Pong / Breakout / Tetris /
+  Snake / Prince of Persia / Sokoban / 2048, `X` end, `B <0..63>` the
+  held-button mask (Prince), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
-  direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
-  cell games (left/right/up/down, rotate, hard drop), queued in order and
+  direction, `A` serve / start again, `K <l|r|u|d|o|f|z|n>` a key press for
+  the cell games (left/right/up/down, rotate — Sokoban: next level —, hard
+  drop, undo, restart), queued in order and
   fed one a tick. Any joined phone may send keys, so a second phone can join
   in or take over a one-player game.
   The first drag position goes out at once, then at most one every 30 ms (the
@@ -169,7 +201,18 @@ play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
 door, timeout, death, a 20 000-tick determinism soak, drawing every room,
 the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
-scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
+scripted player that finishes the whole dungeon. `tests/test_puzzles.c`:
+Sokoban level shape (one target per crate, nothing stuck at the start), a
+scripted solution replayed through all six levels, wall bumps, push and
+undo (including undo with empty history), restart by key and action, level
+skip and its end stop, corner-stuck detection, the clear banner advancing,
+drawing every level; 2048 spawn and determinism from a seed, merge-once
+(`2 2 2 2` → `4 4`, no chain merges), slides packing to all four edges, a
+no-change slide spawning and scoring nothing, making 2048 and playing on,
+full-board game over, restart keeping the session best, drawing, and a
+20 000-move random soak (best never goes backwards, game over only when no
+slide is left); plus the arcade wiring for both (`G k` / `G 2`, `K z` undo,
+status JSON, the 2048 best surviving a restart through the arcade, rejects). `tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it
