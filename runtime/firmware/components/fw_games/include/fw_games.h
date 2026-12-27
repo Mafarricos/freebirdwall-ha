@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Masmorra for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -38,14 +38,14 @@ typedef struct {
     int16_t target;     /* FW_GAME_NO_TARGET or a pixel position; overrides dir */
     bool action;        /* serve / start again */
     uint8_t key;        /* FwGameKey pressed for this tick, else FW_KEY_NONE */
-    uint8_t held;       /* FW_HELD_* buttons currently down (Masmorra) */
+    uint8_t held;       /* FW_HELD_* buttons currently down (Prince) */
 } FwGamePlayer;
 
 typedef struct {
     FwGamePlayer p[2];
 } FwGameInput;
 
-/* Held buttons, for games that need more than a direction (Masmorra): the
+/* Held buttons, for games that need more than a direction (Prince): the
  * phone sends the whole mask whenever a button goes down or up. */
 #define FW_HELD_LEFT   1
 #define FW_HELD_RIGHT  2
@@ -201,10 +201,12 @@ int fw_snake_step_ticks(int apples);
 
 /* ------------------------------------------------------------ Masmorra */
 
-/* "Principe das Masmorras": an original run-jump-climb-and-sword platformer
- * (own name, rooms and silhouette art; only the genre mechanics -- rooms in
- * a grid, ledge grabs, spike pits, sword guards, a timed escape -- are the
- * classic ones). Four rooms of 16x7 tiles of 8 px under an 8 px HUD strip
+/* Prince of Persia for the owner's own wall: a run-jump-climb-and-sword
+ * platformer in the classic mould -- rooms in a grid, ledge grabs, spike
+ * pits, sword guards, a timed escape through the gate. Sprites and rooms
+ * are drawn/written for this project (no original assets); the internal
+ * fw_masmorra names and the "masmorra" game id are kept from the
+ * prototype. Four rooms of 16x7 tiles of 8 px under an 8 px HUD strip
  * fill the panel. Positions in 1/256 px, fixed ticks, no allocation. */
 #define FW_MASMORRA_ROOMS 4
 #define FW_MASMORRA_COLS 16

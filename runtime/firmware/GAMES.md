@@ -1,4 +1,4 @@
-# Games — Pong, Breakout, Tetris, Snake and Principe das Masmorras
+# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
 games. All five are portable C in `components/fw_games`, drawn through
@@ -72,20 +72,27 @@ action for serve / start again.
 - Turns queue three deep and apply one a step, so two quick turns inside
   one step cannot fold the snake back on itself; reversing is ignored.
 
-## Principe das Masmorras (`fw_masmorra.c`)
+## Prince of Persia (`fw_masmorra.c`)
 
-An original run-jump-climb-and-sword platformer: **name, rooms and
-silhouette art are this project's own** — only the genre mechanics (grid
-rooms, ledge grabs, spike pits, sword guards, a timed escape) follow the
-classic template. No third-party names, sprites or level layouts.
+A run-jump-climb-and-sword platformer in the classic mould, named and
+drawn after the original at the owner's request for his own wall: the
+prince in a white turban and baggy white trousers with a red sash,
+guards in blue tunics and turbans, grey stone rooms with arched
+recesses and flickering torches, steel spikes, a lattice gate, and a
+HUD of red life triangles, `LEVEL n` and an hourglass clock. The
+sprites and rooms are drawn/written for this project — no original
+game assets, code or level layouts are copied. The internal names
+(`fw_masmorra`, game id `masmorra`, protocol `G m`) are kept from the
+prototype so nothing on the wire changes.
 
-- Four rooms of 16x7 tiles (8 px) under an 8 px HUD strip (hearts, room,
-  time) fill the panel. Rooms join sideways: run off an edge to enter the
-  next at the same height. 5 hearts, 3:00 on the clock; the door in the
-  last room opens once its guard is down.
+- Four rooms of 16x7 tiles (8 px) under an 8 px HUD strip (life
+  triangles, level, time) fill the panel. Rooms join sideways: run off
+  an edge to enter the next at the same height. 5 life triangles, 3:00
+  on the clock; the gate in the last room rises, spilling warm light,
+  once its guard is down.
 - Run 1.125 px/tick; jump ~19 px up (a ledge three tiles up needs a
   **grab + climb**: hold towards the face while falling, then up to climb,
-  down to drop). Spikes and long falls cost a heart (with 1 s of
+  down to drop). Spikes and long falls cost a life triangle (with 1 s of
   invulnerability); falling into the pit costs one and puts you back at
   the room's entry.
 - One guard a room (rooms 2-4): he advances when you are near, raises his
@@ -117,7 +124,7 @@ classic template. No third-party names, sprites or level layouts.
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
   `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Masmorras, `X` end, `B <0..63>` the held-button mask (Masmorras), `T <px>`
+  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
