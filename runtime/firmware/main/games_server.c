@@ -304,7 +304,7 @@ static esp_err_t manifest_handler(httpd_req_t *req){
 }
 
 static esp_err_t send_state(httpd_req_t *req){
-    static const char *const games[] = {"none", "pong", "breakout"};
+    static const char *const games[] = {"none", "pong", "breakout", "tetris", "snake"};
     char body[160];
     int players = 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);

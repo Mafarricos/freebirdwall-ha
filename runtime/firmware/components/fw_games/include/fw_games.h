@@ -1,12 +1,13 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong and Breakout for the panel (OWNED-FIRMWARE-PLAN.md "Extras"). Not in
- * the stock firmware: these are owned additions, played from a phone over
- * Wi-Fi because the board has no buttons.
+/* Pong, Breakout, Tetris and Snake for the panel (OWNED-FIRMWARE-PLAN.md
+ * "Extras"). Not in the stock firmware: these are owned additions, played
+ * from a phone over Wi-Fi because the board has no buttons.
  *
  * Portable C with no SDK dependency, drawn through FwSurface. Each game is a
- * plain struct advanced by fixed ticks (FW_GAME_TICK_MS) with positions in
- * 1/256 px, so a seed and an input sequence always replay the same game. */
+ * plain struct advanced by fixed ticks (FW_GAME_TICK_MS); Pong and Breakout
+ * keep positions in 1/256 px, Tetris and Snake in whole cells, so a seed and
+ * an input sequence always replay the same game. No game allocates. */
 #include <stdbool.h>
 #include <stdint.h>
 #include "fw_text.h"
@@ -17,6 +18,18 @@ extern "C" {
 #define FW_GAME_TICK_MS 20      /* 50 ticks per second */
 #define FW_GAME_NO_TARGET (-1)
 
+/* A discrete key press, for the cell games: at most one per player per tick
+ * (the session queues presses and feeds one a tick, in order). */
+typedef enum {
+    FW_KEY_NONE = 0,
+    FW_KEY_LEFT,
+    FW_KEY_RIGHT,
+    FW_KEY_UP,
+    FW_KEY_DOWN,
+    FW_KEY_ROTATE,      /* Tetris: turn the piece (UP does the same) */
+    FW_KEY_DROP,        /* Tetris: hard drop */
+} FwGameKey;
+
 /* One player's controls, as a phone sends them: hold a direction, or drag
  * to a position (the paddle's centre, in panel pixels along its axis). */
 typedef struct {
@@ -24,6 +37,7 @@ typedef struct {
     int8_t dir;         /* -1 up/left, 0 none, +1 down/right */
     int16_t target;     /* FW_GAME_NO_TARGET or a pixel position; overrides dir */
     bool action;        /* serve / start again */
+    uint8_t key;        /* FwGameKey pressed for this tick, else FW_KEY_NONE */
 } FwGamePlayer;
 
 typedef struct {
@@ -101,6 +115,77 @@ int fw_breakout_brick_w(const FwBreakout *g);
 #define FW_BREAKOUT_CEILING 8      /* rows above hold the score and lives */
 #define FW_BREAKOUT_PADDLE_W 16
 #define FW_BREAKOUT_PADDLE_W_SMALL 10
+
+/* ------------------------------------------------------------ Tetris */
+
+/* The classic 10x20 well, drawn rotated 90 degrees in software so it fills
+ * the wide panel: logical rows run along the panel's width (pieces fall
+ * towards the right edge) and logical columns down its height, at 5 px a
+ * cell (100x50 px), with score / lines / level / next piece in the strip
+ * left over on the right, drawn upright. Tilt your head left to play. */
+#define FW_TETRIS_COLS 10
+#define FW_TETRIS_ROWS 20
+#define FW_TETRIS_CELL 5
+#define FW_TETRIS_PIECES 7
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    uint8_t cell[FW_TETRIS_ROWS][FW_TETRIS_COLS];   /* 0 empty, else piece + 1 */
+    uint8_t piece, next;                            /* 0..6: I O T S Z J L */
+    uint8_t bag[FW_TETRIS_PIECES], bag_left;        /* 7-bag randomiser */
+    int rot;                                        /* 0..3 */
+    int x, y;                                       /* piece origin, in cells; y may be < 0 */
+    int fall;                                       /* ticks since the last gravity step */
+    int lock;                                       /* ticks grounded before locking */
+    int lock_resets;                                /* move/rotate lock-delay resets used */
+    uint32_t score;
+    int lines, level;
+    int wait;                                       /* READY: ticks until it starts */
+    uint32_t ticks;
+} FwTetris;
+
+void fw_tetris_init(FwTetris *g, int width, int height, uint32_t seed);
+void fw_tetris_tick(FwTetris *g, const FwGameInput *in);   /* uses p[0] */
+void fw_tetris_draw(const FwTetris *g, const FwSurface *s);
+/* Gravity: ticks per row at this level (level 1 is 800 ms a row). */
+int fw_tetris_fall_ticks(int level);
+/* Cells of a piece in a rotation, relative to its origin: 4 (x, y) pairs.
+ * Exposed for tests and the next-piece preview. */
+void fw_tetris_cells(int piece, int rot, int8_t out[4][2]);
+
+/* ------------------------------------------------------------ Snake */
+
+/* Horizontal, under an 8 px score strip: 32x14 cells of 4 px fill the
+ * panel's width. Walls and the snake's own body end the game. */
+#define FW_SNAKE_COLS 32
+#define FW_SNAKE_ROWS 14
+#define FW_SNAKE_CELL 4
+#define FW_SNAKE_MAX (FW_SNAKE_COLS * FW_SNAKE_ROWS)
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    uint8_t body[FW_SNAKE_MAX][2];      /* head first: (col, row) per segment */
+    int length;
+    int8_t dir_x, dir_y;                /* heading */
+    int8_t turn[3][2];                  /* queued headings, applied one a step */
+    int turn_count;
+    uint8_t apple[2];
+    int step;                           /* ticks since the last move */
+    uint32_t score;                     /* 10 an apple */
+    int apples;
+    int wait;                           /* READY: ticks until it starts */
+    uint32_t ticks;
+} FwSnake;
+
+void fw_snake_init(FwSnake *g, int width, int height, uint32_t seed);
+void fw_snake_tick(FwSnake *g, const FwGameInput *in);     /* uses p[0] */
+void fw_snake_draw(const FwSnake *g, const FwSurface *s);
+/* Ticks per step after this many apples (180 ms at the start, 80 ms floor). */
+int fw_snake_step_ticks(int apples);
 
 #ifdef __cplusplus
 }

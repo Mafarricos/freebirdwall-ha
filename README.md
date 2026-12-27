@@ -27,7 +27,7 @@ keeps everything the wall already does, needs no subscription, and adds:
 - **A dashboard on your phone.** Change every setting from any phone or computer on your Wi-Fi, with a **live preview** of
   the wall as you go, and the areas it watches **on a map**.
 - **Progress bars.** Each flight can show how far it is between its airports, along the bottom of the wall.
-- **Games on the wall.** Play [Pong and Breakout](#play-games-on-the-wall) on the LEDs, with your phone as the controller. Two phones can play Pong against each other.
+- **Games on the wall.** Play [Pong, Breakout, Tetris and Snake](#play-games-on-the-wall) on the LEDs, with your phone as the controller. Two phones can play Pong against each other.
 - **Free flight data.** Choose the community services ([adsb.fi](https://adsb.fi) and [adsbdb](https://www.adsbdb.com)) instead of the FlightWall service if you like.
 - **Your trips on the wall (Sync).** Add your flights or import a calendar file, and the wall shows the trip and follows the plane while it is in the air.
 - **Tracked flights**, with real times when you add a FlightAware key.
@@ -207,13 +207,19 @@ Open the **Stats** tab to see everything your wall has watched — completely fr
 
 *[Watch the full demo (38 s)](https://mrsco.github.io/freebirdwall/videos/freebirdwall-demo.mp4): a flight, then Breakout and Pong.*
 
-The wall is also a little arcade. Your phone is the controller: drag up and down for Pong, left and right for Breakout.
+The wall is also a little arcade. Your phone is the controller: drag up and down for Pong, left and right for Breakout,
+or tap the big buttons for Tetris and Snake.
 
-- **Pong.** Two phones play each other, or one phone plays the computer (it can be beaten). First to 11 wins.
+- **Pong.** Two phones play each other, or one phone plays the computer (it can be beaten). First to 11 wins. A second
+  phone can join a game already running — **Pong · 2nd player joins** in the dashboard — and take the right paddle
+  without restarting it.
 - **Breakout.** Arcade rules: three lives, a ball that speeds up, a paddle that shrinks once you reach the top, and a new,
   faster wall each time you clear one.
+- **Tetris.** The 10×20 well turned sideways to fill the wall (tilt your head left): pieces fall to the right, with the
+  next piece, score, lines and level on the right. Ghost piece, lock delay, soft and hard drop.
+- **Snake.** Eat apples, grow, and don't hit the walls or yourself; it quickens as you score.
 
-**To play,** press **Play Pong** or **Play Breakout** in the dashboard. For guests, press **Show the QR on the wall**, or
+**To play,** press a **Play** button in the dashboard's Games tab. For guests, press **Show the QR on the wall**, or
 turn on **"Scan to play" between screens**: anyone on your Wi-Fi can scan the code and join, no sign-in needed. The game
 page reaches only the game, never your settings. Add it to your home screen to play again with a single tap.
 

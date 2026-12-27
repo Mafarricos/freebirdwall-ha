@@ -30,6 +30,14 @@ button.on{border-color:var(--accent);color:var(--accent)}
 #pad.idle #thumb{opacity:.25}
 #hint{position:absolute;inset:auto 0 10px;text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
 .row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px}
+.row.solo{grid-template-columns:1fr}
+.keys{display:none;gap:10px;margin:8px 0}
+.keys.on{display:grid}
+.keys button{min-height:72px;font-size:30px;padding:10px 4px;touch-action:none}
+.keys.t{grid-template-columns:1fr 1fr 1fr}
+.keys.s{grid-template-columns:1fr 1fr 1fr}
+.keys .wide{font-size:19px}
+.keys .blank{visibility:hidden}
 #serve{background:var(--warm);color:#1a1200;border:0}
 #end{margin-top:10px;background:transparent;color:var(--dim)}
 .off{opacity:.4;pointer-events:none}
@@ -39,9 +47,11 @@ button.on{border-color:var(--accent);color:var(--accent)}
 <header><h1><a href="/" style="color:inherit;text-decoration:none">&#8249; FreeBirdWall Games</a></h1><span id="who">connecting...</span></header>
 <div id="score"></div>
 <div id="note">Pick a game. It plays on the wall.</div>
-<div class="games"><button id="gp">Pong</button><button id="gb">Breakout</button></div>
+<div class="games"><button id="gp">Pong</button><button id="gb">Breakout</button><button id="gt">Tetris</button><button id="gs">Snake</button></div>
 <div id="pad" class="idle"><div id="thumb"></div><div id="hint">Drag here to move your paddle</div></div>
-<div class="row"><button id="lo">&#9650;</button><button id="serve">Serve</button><button id="hi">&#9660;</button></div>
+<div class="keys t" id="keys-t"><button data-k="l" aria-label="Left">&#9664;</button><button data-k="o" aria-label="Rotate">&#10227;</button><button data-k="r" aria-label="Right">&#9654;</button><button data-k="d" aria-label="Soft drop">&#9660;</button><button data-k="f" class="wide" style="grid-column:span 2">Drop &#10515;</button></div>
+<div class="keys s" id="keys-s"><span class="blank"></span><button data-k="u" aria-label="Up">&#9650;</button><span class="blank"></span><button data-k="l" aria-label="Left">&#9664;</button><button data-k="d" aria-label="Down">&#9660;</button><button data-k="r" aria-label="Right">&#9654;</button></div>
+<div class="row" id="row"><button id="lo">&#9650;</button><button id="serve">Serve</button><button id="hi">&#9660;</button></div>
 <button id="end">End game</button>
 <script>
 (function(){
@@ -52,11 +62,18 @@ function send(m){if(ws&&ws.readyState===1)ws.send(m)}
 function flush(){timer=0;if(queued!==null&&queued!==last){send(queued);last=queued;sentAt=Date.now()}queued=null}
 /* first position at once, then at most one every 30 ms (the last one always goes) */
 function target(m){queued=m;if(timer)return;var wait=30-(Date.now()-sentAt);if(wait<=0)flush();else timer=setTimeout(flush,wait)}
-function vertical(){return game!=='breakout'}
+function vertical(){return game==='pong'||game==='none'}
+function cellGame(){return game==='tetris'||game==='snake'}
 function layout(){var o=vertical()?'v':'h';if(o!==orient){orient=o;thumb.style.top='';thumb.style.left=''}
  pad.className=(vertical()?'':'h')+(game==='none'?' idle':'');
+ pad.style.display=cellGame()?'none':'';
+ $('keys-t').className='keys t'+(game==='tetris'?' on':'');
+ $('keys-s').className='keys s'+(game==='snake'?' on':'');
+ $('lo').style.display=$('hi').style.display=cellGame()?'none':'';
+ $('row').className='row'+(cellGame()?' solo':'');
  $('lo').innerHTML=vertical()?'&#9650;':'&#9664;';$('hi').innerHTML=vertical()?'&#9660;':'&#9654;';
- $('gp').className=game==='pong'?'on':'';$('gb').className=game==='breakout'?'on':''}
+ $('gp').className=game==='pong'?'on':'';$('gb').className=game==='breakout'?'on':'';
+ $('gt').className=game==='tetris'?'on':'';$('gs').className=game==='snake'?'on':''}
 /* the marker stays inside the pad: its far edge reaches the pad's edge at 0 and 1 */
 function place(fx,fy){if(vertical())thumb.style.top='calc('+(fy*100)+'% - '+(fy*44)+'px)';
  else thumb.style.left='calc('+(fx*100)+'% - '+(fx*60)+'px)'}
@@ -73,28 +90,53 @@ function hold(id,d){var b=$(id),on=function(e){e.preventDefault();if(timer){clea
  b.addEventListener('touchstart',on,{passive:false});b.addEventListener('touchend',off,{passive:false});
  b.addEventListener('mousedown',on);b.addEventListener('mouseup',off)}
 hold('lo',-1);hold('hi',1);
+/* Tetris/Snake keys: tap sends once; holding left/right/down repeats (Tetris) */
+function keyButton(b){var k=b.getAttribute('data-k'),delay=0,repeat=0;
+ function stop(){if(delay)clearTimeout(delay);if(repeat)clearInterval(repeat);delay=repeat=0}
+ b.addEventListener('pointerdown',function(e){e.preventDefault();stop();send('K '+k);
+  if(game==='tetris'&&(k==='l'||k==='r'||k==='d'))
+   delay=setTimeout(function(){repeat=setInterval(function(){send('K '+k)},110)},280)});
+ ['pointerup','pointercancel','pointerleave'].forEach(function(ev){b.addEventListener(ev,stop)})}
+Array.prototype.forEach.call(document.querySelectorAll('.keys button'),keyButton);
+document.addEventListener('keydown',function(e){var k={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'}[e.key];
+ if(k&&(cellGame())){e.preventDefault();send('K '+(game==='tetris'&&k==='u'?'o':k))}
+ else if(e.key===' '){e.preventDefault();send('A')}});
 $('serve').addEventListener('click',function(){send('A')});
 $('gp').addEventListener('click',function(){send('G p')});
 $('gb').addEventListener('click',function(){send('G b')});
+$('gt').addEventListener('click',function(){send('G t')});
+$('gs').addEventListener('click',function(){send('G s')});
 $('end').addEventListener('click',function(){send('X')});
 function show(s){game=s.game;you=s.you;layout();
  var side=game==='pong'?(you===0?'left paddle':'right paddle'):'player '+(you+1);
  $('who').textContent=you<0?'watching (2 players max)':'you: '+side+' · '+s.players+' on';
+ $('serve').textContent=s.phase==='over'?'Restart':game==='tetris'?'Drop':game==='snake'?'Start':'Serve';
  var sc='',note='';
  if(game==='pong'){sc=s.score[0]+' : '+s.score[1];
-  note=s.phase==='over'?'Game over — Serve to play again':s.phase==='ready'?'Serve when ready':(s.players<2?'Playing the computer':'')}
+  note=s.phase==='over'?'Game over — Restart to play again':s.phase==='ready'?'Serve when ready':(s.players<2?'Playing the computer — a 2nd phone can join as the right paddle':'2 players')}
  else if(game==='breakout'){sc=s.score+'  ♥'+s.lives+'  L'+s.level;
-  note=s.phase==='over'?'Game over — Serve to play again':s.phase==='ready'?'Serve to launch':''}
+  note=s.phase==='over'?'Game over — Restart to play again':s.phase==='ready'?'Serve to launch':''}
+ else if(game==='tetris'){sc=s.score+'  ·  '+s.lines+' lines  ·  L'+s.level;
+  note=s.phase==='over'?'Game over — Restart to play again':'Tilt your head left: pieces fall to the right'}
+ else if(game==='snake'){sc=s.score+'  ·  length '+s.length;
+  note=s.phase==='over'?'Game over — Restart to play again':s.phase==='ready'?'Get ready…':''}
  else note='Pick a game. It plays on the wall.';
+ if(joinNote&&game!=='pong')note=joinNote;
  if(sc!==lastScore&&lastScore&&navigator.vibrate)navigator.vibrate(25);lastScore=sc;
  $('score').textContent=sc;$('note').textContent=note;
  ['lo','hi','serve','end'].forEach(function(id){$(id).classList.toggle('off',game==='none'||you<0)})}
-/* opened from the dashboard's Play buttons: start that game once */
-var autostart=(/[?&]g=([pb])/.exec(location.search)||[])[1];
+/* opened from the dashboard's Play buttons: start that game once.
+   g=j is Pong's second player: join the game already on without restarting
+   it (start one only if the wall is idle; never hijack another game). */
+var autostart=(/[?&]g=([pbtsj])/.exec(location.search)||[])[1],joinNote='';
 function connect(){$('who').textContent='connecting...';
  ws=new WebSocket('ws://'+location.host+'/ws');
- ws.onopen=function(){if(autostart){send('G '+autostart);autostart=null;history.replaceState(null,'','/play')}};
- ws.onmessage=function(e){try{show(JSON.parse(e.data))}catch(x){}};
+ ws.onopen=function(){if(autostart&&autostart!=='j'){send('G '+autostart);autostart=null;history.replaceState(null,'','/play')}};
+ ws.onmessage=function(e){try{var s=JSON.parse(e.data);
+  if(autostart==='j'){autostart=null;history.replaceState(null,'','/play');
+   if(s.game==='none')send('G p');
+   else if(s.game!=='pong')joinNote='Another game is on — tap Pong to take over the wall'}
+  show(s)}catch(x){}};
  ws.onclose=function(){$('who').textContent='reconnecting...';last='';setTimeout(connect,1500)};
  ws.onerror=function(){try{ws.close()}catch(x){}}}
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&(!ws||ws.readyState>1))connect()});
