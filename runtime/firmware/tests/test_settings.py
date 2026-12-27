@@ -181,6 +181,11 @@ def test_display_42(exe, tmp):
              'quiet_weather': False, 'quiet_show_text': True, 'quiet_dots': False, 'quiet_text': 'Volto ja'}
     d = ok(exe, tmp, {'owned_config': quiet}, 'owned: quiet groups and message')
     check(d['owned_config'] == quiet, 'owned: quiet stored %r' % d)
+    only_matrix = {'quiet_ha': False, 'quiet_youtube': False, 'quiet_matrix': True,
+                   'quiet_clock': False, 'quiet_weather': False,
+                   'quiet_show_text': False, 'quiet_dots': False}
+    d = ok(exe, tmp, {'owned_config': only_matrix}, 'owned: only Matrix in quiet rotation')
+    check(d['owned_config'] == only_matrix, 'owned: only Matrix stored %r' % d)
     bad(exe, tmp, {'owned_config': {'quiet_matrix': 1}}, 'owned_config.quiet_matrix', 'owned: quiet are bools')
     bad(exe, tmp, {'owned_config': {'quiet_text': 'x' * 64}}, 'owned_config.quiet_text', 'owned: quiet text length')
 
