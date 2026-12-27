@@ -38,6 +38,10 @@ static void test_config(void) {
     assert(fw_mqtt_config_why(&c));
     snprintf(c.prefix, sizeof c.prefix, "ha/discovery");
     assert(fw_mqtt_config_usable(&c));
+    snprintf(c.pass, sizeof c.pass, "segredo");
+    assert(fw_mqtt_config_why(&c));             /* password needs a user */
+    snprintf(c.user, sizeof c.user, "parede");
+    assert(fw_mqtt_config_usable(&c));
 
     assert(fw_mqtt_host_ok("a") && fw_mqtt_host_ok("nas-1.home"));
     assert(!fw_mqtt_host_ok("") && !fw_mqtt_host_ok("-x") && !fw_mqtt_host_ok("x..y"));

@@ -45,6 +45,7 @@
 
 #include "display.h"
 #include "feed.h"
+#include "fw_quiet.h"
 #include "fw_settings.h"
 #include "games_server.h"
 #include "ha_config.h"
@@ -169,7 +170,10 @@ static bool apply_settings_edit(const char *edit) {
         int rc = fw_settings_apply(cur ? cur : fw_settings_default(), edit, iso, &next, &err);
         free(cur);
         if (rc != FW_SETTINGS_OK) {
-            fw_state("{\"event\":\"mqtt_command_refused\",\"field\":\"%s\"}", err.field);
+            if (rc == FW_SETTINGS_INVALID)
+                fw_state("{\"event\":\"mqtt_command_refused\",\"field\":\"%s\"}", err.field);
+            else
+                fw_state("{\"event\":\"mqtt_command_refused\",\"rc\":%d}", rc);
             return false;
         }
         esp_err_t e = fw_store_save(next, &rev);
@@ -205,9 +209,10 @@ static bool apply_board(int board, bool on) {
 
 static void apply_command(const Command *cmd) {
     FwFeedDisplay d;
-    fw_feed_display_copy(&d);
+    bool loaded = fw_feed_display_copy(&d) != 0;
     bool quiet[FW_MQTT_QUIET_COUNT];
-    for (int i = 0; i < FW_MQTT_QUIET_COUNT; i++) quiet[i] = d.quiet.on[i];
+    for (int i = 0; i < FW_MQTT_QUIET_COUNT; i++)
+        quiet[i] = loaded ? d.quiet.on[i] : (i == FW_QUIET_HA || i == FW_QUIET_YOUTUBE);
     char edit[320];
     int board = -1;
     bool on = false;
@@ -263,8 +268,10 @@ static void boards_now(bool board[FW_MQTT_BOARD_COUNT]) {
 static void collect_state(FwMqttState *s) {
     FwFeedDisplay d;
     memset(s, 0, sizeof *s);
-    fw_feed_display_copy(&d);
-    s->display_on = d.display_enabled;
+    /* Before the feed loads the settings (serial 0) the copy is zeroes:
+     * report the defaults, not a wall that looks switched off. */
+    bool loaded = fw_feed_display_copy(&d) != 0;
+    s->display_on = loaded ? d.display_enabled : true;
     s->brightness = d.brightness_percent
                         ? d.brightness_percent
                         : (CONFIG_FW_DISPLAY_BRIGHTNESS * 100 + 127) / 255;
@@ -272,7 +279,8 @@ static void collect_state(FwMqttState *s) {
     if (s->brightness > 100) s->brightness = 100;
     s->dwell_s = (int)(d.dwell_ms / 1000);
     if (!fw_mqtt_dwell_ok(s->dwell_s)) s->dwell_s = 3;
-    for (int i = 0; i < FW_MQTT_QUIET_COUNT; i++) s->quiet[i] = d.quiet.on[i];
+    for (int i = 0; i < FW_MQTT_QUIET_COUNT; i++)
+        s->quiet[i] = loaded ? d.quiet.on[i] : (i == FW_QUIET_HA || i == FW_QUIET_YOUTUBE);
     snprintf(s->quiet_text, sizeof s->quiet_text, "%s", d.quiet.text);
     boards_now(s->board);
     s->auto_update = auto_update_now();
@@ -325,6 +333,7 @@ static void publish_state(bool force) {
     if (n < 0) return;
     uint32_t h = hash32(json);
     uint32_t now = now_ms();
+    if (!force && now - s_last_publish_ms < 2000) return;   /* rssi/heap jitter */
     if (!force && h == s_last_state_hash && now - s_last_publish_ms < 60000) return;
     if (fw_mqtt_state_topic(topic, sizeof topic, s_node) < 0) return;
     if (esp_mqtt_client_publish(s_client, topic, json, n, 1, 1) >= 0) {
@@ -344,6 +353,7 @@ static void publish_discovery(void) {
         if (n < 0 || fw_mqtt_discovery_topic(topic, sizeof topic, s_cfg.prefix, e, s_node) < 0)
             continue;
         esp_mqtt_client_publish(s_client, topic, payload, n, 1, 1);
+        vTaskDelay(pdMS_TO_TICKS(20));  /* 26 QoS 1 configs: let the outbox drain */
     }
     char cmd[80];
     snprintf(cmd, sizeof cmd, "flightwall/%s/set/+", s_node);
@@ -383,7 +393,8 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
             break;
         }
         const char *set = strstr(topic, "/set/");
-        if (!set || e->data_len < 0 || e->data_len >= 80) break;
+        if (!set || e->data_len < 0 || e->data_len >= 80 ||
+            e->data_len != e->total_data_len) break;
         Command cmd;
         snprintf(cmd.key, sizeof cmd.key, "%s", set + 5);
         memcpy(cmd.val, e->data, e->data_len);
@@ -404,8 +415,10 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 static void client_teardown(bool say_offline) {
     if (!s_client) return;
-    if (say_offline && s_connected)
+    if (say_offline && s_connected) {
         esp_mqtt_client_publish(s_client, s_avail_topic, "offline", 7, 1, 1);
+        vTaskDelay(pdMS_TO_TICKS(250)); /* let it leave before DISCONNECT */
+    }
     esp_mqtt_client_stop(s_client);
     esp_mqtt_client_destroy(s_client);
     s_client = NULL;

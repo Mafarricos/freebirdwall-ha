@@ -105,6 +105,7 @@ static inline const char *fw_mqtt_config_why(const FwMqttConfig *c) {
     if (c->host[0] && !fw_mqtt_host_ok(c->host)) return "broker host is not a host name or address";
     if (!c->port) return "broker port must be 1-65535";
     if (!fw_mqtt_prefix_ok(c->prefix)) return "discovery prefix is not a topic prefix";
+    if (c->pass[0] && !c->user[0]) return "a broker password needs a user";
     if (c->enabled && !c->host[0]) return "a broker host is needed to switch MQTT on";
     return NULL;
 }
