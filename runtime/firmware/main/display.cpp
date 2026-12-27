@@ -1596,6 +1596,7 @@ const char *live_label(){
             return s_quiet_board >= 0 && s_quiet_board < FW_HA_BOARDS
                        ? boards[s_quiet_board] : "blank";
         case FW_QUIET_MATRIX: return "matrix";
+        case FW_QUIET_RICKROLL: return "rickroll";
         case FW_QUIET_CLOCK: return "clock";
         case FW_QUIET_WEATHER: return "weather";
         case FW_QUIET_TEXT: return "text";

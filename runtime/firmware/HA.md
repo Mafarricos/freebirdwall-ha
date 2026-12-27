@@ -130,7 +130,7 @@ republished with the values as actually applied:
 | `switch.flightwall_display_on` | `display_config.display_enabled` |
 | `number.flightwall_brightness` | brightness 1–100 % (`brightness_percent`) |
 | `select.flightwall_dwell` | time on each screen: 2/3/5/10/20/30 s (`flight_display_seconds`; also the quiet rotation dwell) |
-| `switch.flightwall_quiet_ha` / `_quiet_youtube` / `_quiet_matrix` / `_quiet_clock` / `_quiet_weather` / `_quiet_text_on` / `_quiet_dots` | the "When the sky is quiet" checkboxes (`owned_config.quiet_*`). The first quiet command writes all seven keys, so the migration default (HA + YouTube) is preserved, never silently switched off |
+| `switch.flightwall_quiet_ha` / `_quiet_youtube` / `_quiet_matrix` / `_quiet_rickroll` / `_quiet_clock` / `_quiet_weather` / `_quiet_text_on` / `_quiet_dots` | the "When the sky is quiet" checkboxes (`owned_config.quiet_*`). The first quiet command writes all eight keys, so the migration default (HA + YouTube) is preserved, never silently switched off |
 | `text.flightwall_quiet_text` | the quiet message (`owned_config.quiet_text`, ≤63; empty = "No flights nearby") |
 | `switch.flightwall_board_energia` / `_board_jardim` / `_board_maquinas` / `_board_youtube` | which boards may show (`en_energy`/`en_weather`/`en_machines`/`en_youtube`); takes effect within one HA poll cycle (~20 s). **The boards' contents — entities and labels — stay on the wall dashboard and are never configured in HA** |
 | `switch.flightwall_auto_update` | `owned_config.auto_update` (absent = off, as the updater reads it) |
@@ -139,7 +139,7 @@ Sensors (wall → HA):
 
 | entity | value |
 |---|---|
-| `sensor.flightwall_screen` | what the panel shows now: `flights`, `tracked`, `energia`, `jardim`, `maquinas`, `youtube`, `matrix`, `clock`, `weather`, `text`, `dots`, `blank`, `game`, `qr`, `pair_code`, `wifi`, `setup`, `sync`, `configure`, `demo`, `starting` |
+| `sensor.flightwall_screen` | what the panel shows now: `flights`, `tracked`, `energia`, `jardim`, `maquinas`, `youtube`, `matrix`, `rickroll`, `clock`, `weather`, `text`, `dots`, `blank`, `game`, `qr`, `pair_code`, `wifi`, `setup`, `sync`, `configure`, `demo`, `starting` |
 | `sensor.flightwall_nearest_flight` | callsign of the first flight in the feed answer (the nearest the wall knows), unknown when none; attributes `route`, `airline`, `altitude_m`, `speed_kmh` |
 | `sensor.flightwall_flights` | flights nearby (shown + overflow) |
 | `sensor.flightwall_game` / `sensor.flightwall_game_score` | game on (`pong`/`breakout`/`tetris`/`snake`/`masmorra`/`invaders`/`none`) and its score (`3-5`, points) |

@@ -95,7 +95,9 @@ const fw = html.match(/function fwText\(f\)\{[\s\S]*?\n\}/);
 check(!!fw, 'fwText present');
 if (fw) {
   eval('function fwDay(b){return b?b.slice(0,10):""}');
-  eval('function fwName(id,ver,built){return id?id:ver+(built?" (built "+fwDay(built)+")":"")}');
+  const fwNameFn = html.match(/function fwName\(id,ver,built\)\{[^\n]*/);
+  check(!!fwNameFn, 'fwName present');
+  if (fwNameFn) eval(fwNameFn[0]);
   eval(fw[0]);
   const base = {build_id:'2026.12.27-1020.abc', running:'1', keyed:true, checked:1};
   check(fwText({...base, state:'failed', newer:false, error:'timeout'})
@@ -104,6 +106,11 @@ if (fw) {
           .includes('newest'), 'idle checked claims newest');
   check(fwText({...base, state:'checking', newer:false})
           .includes('Checking'), 'checking state shown');
+  const empty = fwText({});
+  check(!empty.includes('undefined') && !empty.includes('USB installer'),
+        'empty firmware response never shows undefined/USB: ' + empty);
+  check(fwText({...base, keyed:false}).includes('USB installer'),
+        'explicit keyed:false still shows USB installer');
 }
 // Stats chart: g must be initialised (was 'g is not defined' on the wall).
 const escFn = html.match(/function esc\(s\)[^\n]*/);
