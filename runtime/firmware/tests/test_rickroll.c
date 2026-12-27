@@ -39,13 +39,13 @@ static unsigned hash_fb(void){
 }
 
 int main(void){
-    /* Timing: 125 ms per frame, 16 frames, wraps every 2 s. */
+    /* Timing: 160 ms per frame, 8 ASCII frames, wraps every 1280 ms. */
     assert(fw_rickroll_frame_at(0) == 0);
-    assert(fw_rickroll_frame_at(124) == 0);
-    assert(fw_rickroll_frame_at(125) == 1);
-    assert(fw_rickroll_frame_at(1999) == 15);
-    assert(fw_rickroll_frame_at(2000) == 0);
-    assert(fw_rickroll_frame_at(2000 * 7 + 375) == 3);
+    assert(fw_rickroll_frame_at(159) == 0);
+    assert(fw_rickroll_frame_at(160) == 1);
+    assert(fw_rickroll_frame_at(1279) == 7);
+    assert(fw_rickroll_frame_at(1280) == 0);
+    assert(fw_rickroll_frame_at(1280 * 7 + 480) == 3);
 
     unsigned hashes[FW_RICKROLL_FRAMES];
     static uint8_t prev[64][128][3];
@@ -55,11 +55,11 @@ int main(void){
         /* Stage fills the panel; dancer skin/hair/shirt and the white/yellow
          * caption are present in every pose, so the figure never vanishes. */
         assert(count_color(255, 190, 140) > 40);    /* face/hands */
-        assert(count_color(120, 70, 30) > 20);      /* hair/quiff */
-        assert(count_color(245, 245, 245) > 20);    /* shirt */
-        assert(count_color(255, 255, 255) > 30);    /* "RICK" */
-        assert(count_color(255, 210, 0) > 30);      /* "ROLL" + a note */
-        assert(pixel_calls > 128 * 64);             /* backdrop + figure */
+        assert(count_color(150, 85, 35) > 20);      /* hair/quiff */
+        assert(count_color(255, 255, 255) > 20);    /* shirt */
+        assert(count_color(70, 90, 220) > 100);    /* trench coat '#' */
+        assert(count_color(255, 210, 0) > 10);      /* RICKROLL caption */
+        assert(pixel_calls > 2000);                 /* ASCII backdrop + figure */
         if (f > 0) {                                /* the dance actually moves */
             int diff = 0;
             for (int y = 0; y < 64; ++y)
@@ -72,8 +72,8 @@ int main(void){
     }
     /* Loop is seamless and stateless: frame 16 == frame 0, -1 == 15, and
      * redrawing a frame after others reproduces it exactly. */
-    render(16); assert(hash_fb() == hashes[0]);
-    render(-1); assert(hash_fb() == hashes[15]);
+    render(8); assert(hash_fb() == hashes[0]);
+    render(-1); assert(hash_fb() == hashes[7]);
     render(7);  assert(hash_fb() == hashes[7]);
 
     printf("test_rickroll PASS\n");

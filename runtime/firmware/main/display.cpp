@@ -746,8 +746,8 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
 
 /* No flights: rotate the quiet groups the owner switched on
  * (owned_config.quiet_*): HA boards (each active board one dwell), YouTube,
- * Matrix rain, Clock, Weather, Text message, Dots, Rickroll (original
- * procedural dancer, fw_rickroll.h). None on = Blank.
+ * Matrix rain, Clock, Weather, Text message, Dots, Rickroll (ASCII-art
+ * video dance frames, fw_rickroll.h). None on = Blank.
  * Settings stored before quiet_* existed default to HA + YouTube, which is
  * what the wall did before (fw_quiet_defaults). */
 int s_quiet_group = -1;          /* FW_QUIET_* on screen, -1 = none/blank */
@@ -817,7 +817,7 @@ void quiet_text_draw(const FwSurface *s, uint32_t now){
     });
 }
 
-/* Rickroll: redraw the procedural dancer at 8 fps while it shows. */
+/* Rickroll: redraw the ASCII dance frame while it shows. */
 void rickroll_draw(const FwSurface *s, uint32_t now){
     draw_atomic(s, [&](const FwSurface *dst){
         fw_rickroll_draw(dst, fw_rickroll_frame_at(now - s_rickroll_since));
