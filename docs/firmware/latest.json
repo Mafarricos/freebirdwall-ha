@@ -2,10 +2,10 @@
  "v": 1,
  "project": "freebirdwall",
  "version": "1",
- "built": "2026-12-27T12:39:56",
- "size": 1702032,
- "sha256": "2f1fe9b9973a73703468e9e8cf63edd4df0f8da4e40b860a24d421081a8f4c1f",
+ "built": "2026-12-27T15:14:56",
+ "size": 1774960,
+ "sha256": "68220582c0192229eea68146f8c6dfb81934c0259427727b33cbd6dbe21033be",
  "desc_at": 16676,
- "path": "/freebirdwall-ha/firmware/freebirdwall-2f1fe9b9973a.bin",
- "sig": "MEQCIHbgiCDj20vMD4PWA0W0kZf0FlgTLnUokXlrOu+YcZQNAiBNYmNMMe0XIhQJZObuO1/lbtRaO66/6LZijIBfydcGaQ=="
+ "path": "/freebirdwall-ha/firmware/freebirdwall-68220582c019.bin",
+ "sig": "MEUCIF+/5CYcQ1I7kY4bYAqUNdlxXaRSH8yCiMGa+TZx9Um4AiEA4aWugdCL6V7aJnjxP5XjLDjfW//fu6v+sXhBVXKD/f0="
 }
