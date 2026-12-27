@@ -6,6 +6,7 @@
 
 - **Home Assistant boards** on the panel — **Energia**, **Jardim** and **Máquinas** (6 entities each), fed by polling Home Assistant, rotating between flights. See [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
 - **A YouTube subscriber counter** board, from the YouTube Data API.
+- **The wall as a Home Assistant device** — MQTT discovery (off until a broker is configured on the dashboard): brightness, dwell, quiet-sky checkboxes/message, board switches and auto-update from HA, plus screen/nearest-flight/game/firmware sensors. The boards' contents stay on the wall dashboard. See [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
 - **Dedicated Home Assistant and YouTube tabs** in the HTTP dashboard menu (alongside Display, Clock, Flights, …) to configure the HA URL/token, board entities and the YouTube channel/key.
 - **Its own signed OTA updates**, served from <https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json> (GitHub Pages, `main`/`docs`), signed with this fork's key — it does **not** take upstream updates, and `auto_update` is off by default. See [`runtime/firmware/UPDATES.md`](runtime/firmware/UPDATES.md) ("This fork's own OTA").
 - **Audit fixes (2026-12-26):** bounded HA/YouTube response sizes instead of a fixed 16 KiB buffer, JSON depth guard before parsing, NVS config sanitising, total request deadlines with backoff, per-board staleness, and number formatting that treats `nan`/`inf` as unavailable.

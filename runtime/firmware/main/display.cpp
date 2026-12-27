@@ -73,6 +73,14 @@ MatrixPanel_I2S_DMA *s_panel;
 volatile uint32_t s_stack_free;
 volatile uint32_t s_frames;
 
+/* What the panel shows now, for the Home Assistant screen sensor
+ * (ha_mqtt.h): a stable slug, updated by the panel task each tick. */
+char s_screen_label[24] = "starting";
+void set_screen_label(const char *label){
+    if (std::strcmp(s_screen_label, label))
+        std::snprintf(s_screen_label, sizeof s_screen_label, "%s", label);
+}
+
 /* All drawing goes through the portable screens module, so the same code
  * renders here and in the desktop preview (tools/preview_screens.py). */
 void panel_pixel(void *ctx, int x, int y, FwRgb c){
@@ -1438,6 +1446,7 @@ bool link_screen(const FwSurface *s, uint32_t &serial, FwSplash &splash, unsigne
     serial = v.serial;
     switch (v.kind) {
     case FW_LINK_VIEW_SPLASH:
+        set_screen_label("wifi");
         if (changed) {
             if (v.clear) fw_clear(s);
             int n = v.line[2] ? 3 : v.line[1] ? 2 : 1;
@@ -1445,9 +1454,11 @@ bool link_screen(const FwSurface *s, uint32_t &serial, FwSplash &splash, unsigne
         }
         return true;
     case FW_LINK_VIEW_LINES:
+        set_screen_label("wifi");
         if (changed) fw_screen_lines(s, nullptr, v.line[0], v.line[1], v.line[2], rgb565(v.color));
         return true;
     case FW_LINK_VIEW_SETUP:
+        set_screen_label("setup");
         if (changed) { setup_state = 0; setup_since = 0; setup_message = false; }
         setup_mode(s, setup_state, setup_since, setup_message, v.reconnecting);
         return true;
@@ -1551,6 +1562,35 @@ uint16_t *take_game_frames(){
     return reinterpret_cast<uint16_t *>(b);
 }
 
+/* The live screens' slug for the HA screen sensor: the break board or
+ * quiet group when one is showing, else the flight mode. */
+const char *live_label(){
+    static const char *boards[FW_HA_BOARDS] = {"energia", "jardim", "maquinas", "youtube"};
+    if (s_sync_on) return "sync";
+    if (s_break == BreakHa && s_break_board >= 0 && s_break_board < FW_HA_BOARDS)
+        return boards[s_break_board];
+    if (s_break == BreakWeather) return "weather";
+    if (s_break == BreakClock) return "clock";
+    switch (s_live_mode) {
+    case LiveRotation: return "flights";
+    case LiveTracked: return "tracked";
+    case LiveConfigure: return "configure";
+    case LiveEmpty:
+        switch (s_quiet_group) {
+        case FW_QUIET_HA: case FW_QUIET_YOUTUBE:
+            return s_quiet_board >= 0 && s_quiet_board < FW_HA_BOARDS
+                       ? boards[s_quiet_board] : "blank";
+        case FW_QUIET_MATRIX: return "matrix";
+        case FW_QUIET_CLOCK: return "clock";
+        case FW_QUIET_WEATHER: return "weather";
+        case FW_QUIET_TEXT: return "text";
+        case FW_QUIET_DOTS: return "dots";
+        default: return "blank";
+        }
+    default: return "demo";
+    }
+}
+
 void animate(void *){
     load_demo_logo();
     const FwSurface s{s_panel, Width, Height, panel_pixel, panel_fill};
@@ -1566,6 +1606,13 @@ void animate(void *){
     constexpr unsigned Count = sizeof screens / sizeof screens[0];
     unsigned tick = 0, screen = 1, shown = 0;
     screens[screen].enter(&s);
+    /* Back to the normal screens after something else owned the panel;
+     * returns the HA screen slug owner ("live" or "demo"). */
+    auto enter_normal = [&]() -> const char * {
+        if (sync_step(&s, true) || live_step(&s, true)) return "live";
+        screens[screen].enter(&s);
+        return "demo";
+    };
     unsigned setup_state = 0;
     uint32_t setup_since = 0, link_serial = 0;
     bool setup_message = false, link_owned = false;
@@ -1587,6 +1634,7 @@ void animate(void *){
         bool pairing = fw_dashboard_pair_code(pair_code, &pair_left);
         if (!pairing) pair_shown_left = -1;          /* the next code draws from scratch */
         if (tick % 25 == 0) apply_brightness(pairing || game_buf);
+        const char *owner = nullptr;   /* HA screen sensor (live_label) */
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
         if (link_screen(&s, link_serial, splash, setup_state, setup_since, setup_message)) {
             link_owned = true;
@@ -1594,6 +1642,7 @@ void animate(void *){
             live_play_wait(now_ms);
             if (game_buf) fw_canvas_invalidate(&canvas);
         } else if (pairing) {
+            owner = "pair_code";
             if (pair_left != pair_shown_left) {       /* redraw once a second for the countdown */
                 pair_shown_left = pair_left;
                 fw_screen_pair_code(&s, pair_code, pair_left);
@@ -1604,6 +1653,7 @@ void animate(void *){
             live_play_wait(now_ms);
             if (game_buf) fw_canvas_invalidate(&canvas);
         } else if (fw_games_active() && (game_buf || (game_buf = take_game_frames()))) {
+            owner = "game";
             if (!canvas_ready) {                      /* first frame: the whole panel is written */
                 fw_canvas_init(&canvas, Width, Height, game_buf, game_buf + Width * Height);
                 canvas_ready = true;
@@ -1620,8 +1670,9 @@ void animate(void *){
             qr_shown = 0;
             fw_mem_report("game_ended", nullptr);
             shown = 0;
-            if (!sync_step(&s, true) && !live_step(&s, true)) screens[screen].enter(&s);
+            owner = enter_normal();
         } else if (uint32_t qr = fw_games_qr_request((uint32_t)(esp_timer_get_time() / 1000))) {
+            owner = "qr";
             if (qr != qr_shown) {                     /* the dashboard asked for the QR (30 s), or its own address */
                 qr_shown = qr;
                 play_enter(&s);
@@ -1630,27 +1681,33 @@ void animate(void *){
         } else if (qr_shown) {
             qr_shown = 0;                             /* QR time over: back to the normal screens */
             shown = 0;
-            if (!sync_step(&s, true) && !live_step(&s, true)) screens[screen].enter(&s);
+            owner = enter_normal();
         } else if (link_owned) {
             link_owned = false;                       /* back to the normal screens: redraw */
             shown = 0;
-            if (!sync_step(&s, true) && !live_step(&s, true)) screens[screen].enter(&s);
+            owner = enter_normal();
         } else if (LivePlay lp = live_play(now_ms)) {
+            owner = "qr";
             if (lp == LivePlayStart) play_enter(&s);
             else if (lp == LivePlayEnd) {             /* back to the flights: redraw */
                 shown = 0;
-                if (!sync_step(&s, true) && !live_step(&s, true)) screens[screen].enter(&s);
+                owner = enter_normal();
             }
         } else if (sync_step(&s, false) || live_step(&s, false)) {
+            owner = "live";
             /* live flights replace the demo screens once the feed has a key */
         } else if (++shown >= screens[screen].ticks) {
+            owner = "demo";
             shown = 0;
             do screen = (screen + 1) % Count;
             while (screens[screen].ready && !screens[screen].ready());
             screens[screen].enter(&s);
         } else if (screens[screen].refresh) {
+            owner = "demo";
             screens[screen].refresh(&s);
         }
+        /* link_screen set its own label; everyone else reports here. */
+        if (owner) set_screen_label(!std::strcmp(owner, "live") ? live_label() : owner);
         /* Heartbeat in the bottom-right corner: blinks about twice a second,
          * so a frozen panel is obvious even on a static screen. The owner can
          * turn it off (owned_config.heartbeat_enabled), on every screen. */
@@ -1719,3 +1776,7 @@ extern "C" bool fw_display_start(void){
 
 extern "C" uint32_t fw_display_task_stack_free(void){ return s_stack_free; }
 extern "C" uint32_t fw_display_frames(void){ return s_frames; }
+
+extern "C" void fw_display_screen_label(char *buf, size_t cap){
+    if (cap) std::snprintf(buf, cap, "%s", s_screen_label);
+}
