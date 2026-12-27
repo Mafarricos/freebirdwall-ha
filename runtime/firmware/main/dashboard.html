@@ -852,6 +852,7 @@ function viewStats(){return '<div id="stats"><section class="card"><p class="mut
 /* bars: [{label,value,watched 0..1}] for every slot, null value = not watched */
 function chart(bars,every){var W=320,H=120,top=6,base=96,n=bars.length,bw=W/n,max=1;
  bars.forEach(function(b){if(b.value>max)max=b.value});
+ var g='<svg viewBox="0 0 '+W+' '+H+'" role="img">';
  g+='<line x1="0" y1="'+base+'" x2="'+W+'" y2="'+base+'" stroke="var(--line)"/>';
  bars.forEach(function(b,i){var x=i*bw;
   if(b.value==null){g+='<rect x="'+x+'" y="'+top+'" width="'+(bw+0.5)+'" height="'+(base-top)+'" fill="var(--line)" opacity="0.55"><title>'+esc(b.label)+': not watched</title></rect>'}

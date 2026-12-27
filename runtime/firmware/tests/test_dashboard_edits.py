@@ -105,6 +105,16 @@ if (fw) {
   check(fwText({...base, state:'checking', newer:false})
           .includes('Checking'), 'checking state shown');
 }
+// Stats chart: g must be initialised (was 'g is not defined' on the wall).
+const escFn = html.match(/function esc\(s\)[^\n]*/);
+const chartFn = html.match(/function chart\(bars,every\)\{[\s\S]*?\n\}/);
+check(!!(escFn && chartFn), 'stats chart present');
+if (escFn && chartFn) {
+  eval(escFn[0]); eval(chartFn[0]);
+  const out = chart([{label:'00',value:3,watched:1},{label:'01',value:null,watched:0}], 1);
+  check(out.startsWith('<svg') && out.includes('</svg>') && out.includes('3 flights'),
+        'stats chart renders: ' + out.slice(0, 80));
+}
 console.log(fails ? fails + ' FAILURES' : 'test_dashboard_edits: PASS');
 process.exit(fails ? 1 : 0);
 """
