@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Minesweeper, Boulder Dash and Prince of Persia
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All seven are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -72,6 +72,45 @@ action for serve / start again.
 - Turns queue three deep and apply one a step, so two quick turns inside
   one step cannot fold the snake back on itself; reversing is ignored.
 
+## Minesweeper (`fw_minesweeper.c`)
+
+- 18x8 cells of 7 px under an 8 px HUD (mines left, difficulty, clock):
+  a number is the 5x7 font glyph inside its cell, in the classic colours
+  brightened for the panel, so it reads from across the room. Covered
+  cells are raised blue-grey, flags red, the cursor a blinking yellow
+  outline.
+- Three difficulties — Easy 12, Medium 20, Hard 28 mines — cycled from
+  the phone. Mines are placed on the first reveal, never on or next to
+  it, so the first click always opens an area and cannot lose.
+- Phone: a D-pad moves the cursor (holding repeats), big Reveal and Flag
+  buttons, Difficulty and New board; keyboard arrows + space / X / E / N.
+  Revealing a number whose flags already match it chords the rest open.
+  Winning auto-flags the mines; losing shows them all, the one that went
+  off in red.
+- No allocation: the flood fill marks queued cells in place and uses a
+  fixed board-sized stack; the state is 204 bytes.
+
+## Boulder Dash (`fw_boulder.c`)
+
+- Caves of 24x12 tiles of 8 px seen through a 16x7 window under an 8 px
+  HUD (diamonds/quota, level, score, lives, clock) that follows the
+  miner. Three caves, written for this project, quotas 5/7/8 of 9/9/10
+  diamonds, 2:30 on the clock, three lives.
+- One cave step every 120 ms. Dig dirt, push rocks sideways into empty
+  space, collect diamonds (10 points, 25 past the quota), and reach the
+  exit once it opens; clearing a cave banks the seconds left as a bonus.
+- Rocks and diamonds fall into empty space and roll off round things
+  (rock, diamond, brick). A falling one kills the miner under it — a
+  resting one on his head is safe — and kills enemies too: a butterfly
+  blows up into diamonds, a firefly into empty space, steel and the exit
+  survive, and the miner inside the blast dies.
+- Fireflies keep a wall on their left, butterflies on their right;
+  touching one is death. Death retries the cave with the score kept.
+- Phone: a big held D-pad (the mask protocol, like Prince) plus Restart;
+  a tap shorter than a cave step is latched, not lost. Keyboard arrows.
+- No allocation: the cave is a 288-byte tile grid in a 392-byte state,
+  the maps are string constants in flash.
+
 ## Prince of Persia (`fw_masmorra.c`)
 
 A run-jump-climb-and-sword platformer in the classic mould, named and
@@ -118,16 +157,19 @@ prototype so nothing on the wire changes.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
   left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
-  Restart, hold buttons as an alternative for the paddle games, End game.
+  drop, Drop; Snake and Minesweeper: a D-pad, Minesweeper with Reveal /
+  Flag / Difficulty / New board; Boulder Dash: a held D-pad; arrow keys
+  and space work too), Serve / Drop / Reveal / Restart, hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G i` / `G d` start Pong / Breakout / Tetris /
+  Snake / Prince of Persia / Minesweeper / Boulder Dash, `X` end,
+  `B <0..63>` the held-button mask (Prince, Boulder Dash), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
-  direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
-  cell games (left/right/up/down, rotate, hard drop), queued in order and
+  direction, `A` serve / start again, `K <l|r|u|d|o|f|z|n|e>` a key press
+  for the cell games (left/right/up/down, rotate, hard drop / reveal,
+  flag, new game, difficulty), queued in order and
   fed one a tick. Any joined phone may send keys, so a second phone can join
   in or take over a one-player game.
   The first drag position goes out at once, then at most one every 30 ms (the
@@ -163,7 +205,18 @@ over, the computer player, exact brick/paddle/ceiling behaviour, lives and
 levels, pixel checks of both screens, a replay check, ~700 000 ticks of
 random play with invariants (ball inside the court and never inside a brick,
 counts consistent), and an automatic player that clears two walls without
-losing a ball. `tests/test_masmorra.c`: room tiles, running and the outer wall, jump
+losing a ball. `tests/test_mines_boulder.c`: Minesweeper first-click safety and exact
+mine counts over 200 seeds, adjacency, cursor clamping, flagging,
+difficulty cycling, losing (all mines shown), winning by revealing
+every safe cell, chording (and not chording unsatisfied), determinism
+and a 20 000-press random soak; Boulder Dash map shape (steel border,
+one miner/exit, diamond slack over every quota), digging, collecting,
+the shut and open exit, pushing (and not into a wall), falling and
+rolling rocks, a resting vs falling rock on the miner's head, enemy
+touch, butterfly/firefly explosions, timeout, last-life game over,
+clearing the last cave, drawing both games and a 30 000-tick random
+soak; plus the arcade wiring (`G i` / `G d`, `K z` / `K f` / `K e` /
+`K n`, the held mask, status JSON, rejects). `tests/test_masmorra.c`: room tiles, running and the outer wall, jump
 height and soft landing, spikes, ledge grab + climb + drop (unit and in
 play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open

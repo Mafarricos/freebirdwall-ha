@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Minesweeper, Boulder Dash and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -27,7 +27,10 @@ typedef enum {
     FW_KEY_UP,
     FW_KEY_DOWN,
     FW_KEY_ROTATE,      /* Tetris: turn the piece (UP does the same) */
-    FW_KEY_DROP,        /* Tetris: hard drop */
+    FW_KEY_DROP,        /* Tetris: hard drop; Minesweeper: reveal */
+    FW_KEY_FLAG,        /* Minesweeper: flag / unflag the cursor cell */
+    FW_KEY_RESTART,     /* Minesweeper / Boulder Dash: new game */
+    FW_KEY_MODE,        /* Minesweeper: next difficulty */
 } FwGameKey;
 
 /* One player's controls, as a phone sends them: hold a direction, or drag
@@ -198,6 +201,117 @@ void fw_snake_draw(const FwSnake *g, const FwSurface *s);
 /* Ticks per step after this many apples (180 ms at the start, 80 ms floor). */
 int fw_snake_step_ticks(int apples);
 
+
+/* ------------------------------------------------------------ Minesweeper */
+
+/* 18x8 cells of 7 px under an 8 px HUD fill the panel (126x56); a number
+ * is the 5x7 font glyph inside its cell, so it stays legible on the wall.
+ * Mines are placed on the first reveal, never on or next to it, so the
+ * first click always opens an area. Reveal a numbered cell whose flags
+ * already match its number to chord-reveal the rest. */
+#define FW_MINES_COLS 18
+#define FW_MINES_ROWS 8
+#define FW_MINES_CELL 7
+#define FW_MINES_TOP 8
+#define FW_MINES_DIFFICULTIES 3
+
+#define FW_MINE_BIT 1
+#define FW_MINE_REVEALED 2
+#define FW_MINE_FLAGGED 4
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    bool won;                       /* OVER: every safe cell revealed */
+    bool placed;                    /* mines placed (on the first reveal) */
+    uint8_t cell[FW_MINES_ROWS][FW_MINES_COLS];   /* FW_MINE_* bits */
+    uint8_t difficulty;             /* 0 easy, 1 medium, 2 hard */
+    int mines;                      /* mines this difficulty */
+    int flags, revealed;
+    int cursor_x, cursor_y;
+    int exploded_x, exploded_y;     /* the mine that ended it, -1 if none */
+    uint32_t ticks;                 /* ticks since the first reveal (the clock) */
+    uint32_t clock;                 /* every tick, for the cursor blink */
+    uint32_t seed;                  /* seed of this board, for restart */
+} FwMinesweeper;
+
+void fw_minesweeper_init(FwMinesweeper *g, int width, int height, uint32_t seed);
+void fw_minesweeper_tick(FwMinesweeper *g, const FwGameInput *in);  /* uses p[0] */
+void fw_minesweeper_draw(const FwMinesweeper *g, const FwSurface *s);
+/* Mines for a difficulty (0..2); exposed for tests and the phone page. */
+int fw_minesweeper_mines_for(int difficulty);
+/* Neighbouring mines of a cell (0 before the mines are placed). */
+int fw_minesweeper_adjacent(const FwMinesweeper *g, int x, int y);
+
+/* ------------------------------------------------------------ Boulder Dash */
+
+/* Caves of 24x12 tiles of 8 px, seen through a 16x7 window under an 8 px
+ * HUD that follows the miner. Dig dirt, collect the diamond quota, reach
+ * the exit; rocks and diamonds fall and roll, a falling one kills, rocks
+ * can be pushed sideways, and fireflies / butterflies patrol the walls
+ * (a rock dropped on one blows it up). Levels, sprites and layout are
+ * written for this project. */
+#define FW_BOULDER_COLS 24
+#define FW_BOULDER_ROWS 12
+#define FW_BOULDER_TILE 8
+#define FW_BOULDER_TOP 8
+#define FW_BOULDER_VIEW_COLS 16
+#define FW_BOULDER_VIEW_ROWS 7
+#define FW_BOULDER_LEVELS 3
+#define FW_BOULDER_LIVES 3
+#define FW_BOULDER_MAX_ENEMIES 6
+#define FW_BOULDER_STEP_TICKS 6     /* one cave step every 120 ms */
+
+typedef enum {
+    FW_BD_EMPTY = 0,
+    FW_BD_DIRT,
+    FW_BD_WALL,                     /* brick: solid, rocks rest on it */
+    FW_BD_STEEL,                    /* indestructible border */
+    FW_BD_ROCK,
+    FW_BD_DIAMOND,
+    FW_BD_EXIT,
+} FwBoulderTile;
+#define FW_BD_FALLING 0x80          /* ORed on a rock/diamond in mid-fall */
+
+typedef struct {
+    int8_t x, y;
+    int8_t dir;                     /* 0 up, 1 right, 2 down, 3 left */
+    uint8_t kind;                   /* 0 firefly (left-hand wall), 1 butterfly */
+    bool alive;
+} FwBoulderEnemy;
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    bool won;                       /* OVER: the last cave cleared */
+    uint8_t cell[FW_BOULDER_ROWS][FW_BOULDER_COLS];   /* FwBoulderTile | FW_BD_FALLING */
+    FwBoulderEnemy enemy[FW_BOULDER_MAX_ENEMIES];
+    int enemies;
+    int level;                      /* 0..FW_BOULDER_LEVELS-1 */
+    int lives;
+    int diamonds, quota;
+    uint32_t score;
+    int px, py;                     /* miner, in tiles */
+    int8_t facing;
+    int8_t pending_x, pending_y;    /* latched direction for the next step */
+    int step;                       /* ticks since the last cave step */
+    int banner;                     /* ticks of level-clear / death banner left */
+    int banner_kind;                /* 1 death (retry cave), 2 level clear */
+    int time_left;                  /* ticks */
+    uint32_t ticks;
+} FwBoulder;
+
+void fw_boulder_init(FwBoulder *g, int width, int height, uint32_t seed);
+void fw_boulder_tick(FwBoulder *g, const FwGameInput *in);   /* uses p[0].held / key */
+void fw_boulder_draw(const FwBoulder *g, const FwSurface *s);
+/* Tile char of a level's map ('#' steel 'W' wall '.' dirt ' ' empty 'R'
+ * rock 'D' diamond 'E' exit 'P' miner 'F' firefly 'B' butterfly), or 0
+ * out of range. Exposed for tests. */
+char fw_boulder_map_char(int level, int x, int y);
+/* Diamonds needed to open the exit on a level. */
+int fw_boulder_quota_for(int level);
 
 /* ------------------------------------------------------------ Masmorra */
 

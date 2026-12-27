@@ -58,6 +58,8 @@ static void start(FwArcade *a, FwArcadeGame game, uint32_t now){
     case FW_ARCADE_TETRIS: fw_tetris_init(&a->tetris, a->width, a->height, a->seed); break;
     case FW_ARCADE_SNAKE: fw_snake_init(&a->snake, a->width, a->height, a->seed); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_init(&a->masmorra, a->width, a->height, a->seed); break;
+    case FW_ARCADE_MINESWEEPER: fw_minesweeper_init(&a->minesweeper, a->width, a->height, a->seed); break;
+    case FW_ARCADE_BOULDER: fw_boulder_init(&a->boulder, a->width, a->height, a->seed); break;
     case FW_ARCADE_OFF: break;
     }
     a->game = game;
@@ -91,6 +93,8 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         case 't': start(a, FW_ARCADE_TETRIS, now); break;
         case 's': start(a, FW_ARCADE_SNAKE, now); break;
         case 'm': start(a, FW_ARCADE_MASMORRA, now); break;
+        case 'i': start(a, FW_ARCADE_MINESWEEPER, now); break;
+        case 'd': start(a, FW_ARCADE_BOULDER, now); break;
         default: return false;
         }
         break;
@@ -98,7 +102,7 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         /* one key press for the cell games; any joined phone may send it, so
          * a second phone can join in or take over. Queued in order and fed
          * one a tick; a full queue drops the newest press. */
-        static const char codes[] = "lrudof";
+        static const char codes[] = "lrudofzne";
         const char *hit;
         if (len != 3 || msg[1] != ' ' || !(hit = strchr(codes, msg[2]))) return false;
         if (a->key_count < FW_ARCADE_KEY_QUEUE) {
@@ -146,6 +150,8 @@ static FwGamePhase phase(const FwArcade *a){
     case FW_ARCADE_TETRIS: return a->tetris.phase;
     case FW_ARCADE_SNAKE: return a->snake.phase;
     case FW_ARCADE_MASMORRA: return a->masmorra.phase;
+    case FW_ARCADE_MINESWEEPER: return a->minesweeper.phase;
+    case FW_ARCADE_BOULDER: return a->boulder.phase;
     case FW_ARCADE_OFF: return FW_GAME_READY;
     }
     return FW_GAME_READY;
@@ -207,6 +213,26 @@ static void tick(FwArcade *a){
         if (hp != a->masmorra.hp || room != a->masmorra.room) ++a->serial;
         break;
     }
+    case FW_ARCADE_MINESWEEPER: {
+        int revealed = a->minesweeper.revealed, flags = a->minesweeper.flags;
+        int difficulty = a->minesweeper.difficulty;
+        in.p[0] = solo_player(a);
+        fw_minesweeper_tick(&a->minesweeper, &in);
+        if (revealed != a->minesweeper.revealed || flags != a->minesweeper.flags ||
+            difficulty != a->minesweeper.difficulty)
+            ++a->serial;
+        break;
+    }
+    case FW_ARCADE_BOULDER: {
+        uint32_t score = a->boulder.score;
+        int diamonds = a->boulder.diamonds, lives = a->boulder.lives, level = a->boulder.level;
+        in.p[0] = solo_player(a);
+        fw_boulder_tick(&a->boulder, &in);
+        if (score != a->boulder.score || diamonds != a->boulder.diamonds ||
+            lives != a->boulder.lives || level != a->boulder.level)
+            ++a->serial;
+        break;
+    }
     case FW_ARCADE_OFF:
         break;
     }
@@ -241,6 +267,8 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s){
     case FW_ARCADE_TETRIS: fw_tetris_draw(&a->tetris, s); break;
     case FW_ARCADE_SNAKE: fw_snake_draw(&a->snake, s); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_draw(&a->masmorra, s); break;
+    case FW_ARCADE_MINESWEEPER: fw_minesweeper_draw(&a->minesweeper, s); break;
+    case FW_ARCADE_BOULDER: fw_boulder_draw(&a->boulder, s); break;
     case FW_ARCADE_OFF: break;
     }
 }
@@ -282,6 +310,24 @@ size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap){
                      phases[a->masmorra.phase], slot, players(a), a->masmorra.hp,
                      (a->masmorra.time_left * FW_GAME_TICK_MS + 999) / 1000,
                      a->masmorra.room + 1, a->masmorra.won ? "true" : "false");
+        break;
+    case FW_ARCADE_MINESWEEPER:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"minesweeper\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"mines\":%d,"
+                     "\"flags\":%d,\"revealed\":%d,\"time\":%d,\"difficulty\":%d,\"won\":%s}",
+                     phases[a->minesweeper.phase], slot, players(a), a->minesweeper.mines,
+                     a->minesweeper.flags, a->minesweeper.revealed,
+                     (int)(a->minesweeper.ticks * FW_GAME_TICK_MS / 1000),
+                     a->minesweeper.difficulty, a->minesweeper.won ? "true" : "false");
+        break;
+    case FW_ARCADE_BOULDER:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"boulder\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":%lu,"
+                     "\"diamonds\":%d,\"quota\":%d,\"lives\":%d,\"level\":%d,\"time\":%d,\"won\":%s}",
+                     phases[a->boulder.phase], slot, players(a), (unsigned long)a->boulder.score,
+                     a->boulder.diamonds, a->boulder.quota, a->boulder.lives, a->boulder.level + 1,
+                     (a->boulder.time_left * FW_GAME_TICK_MS + 999) / 1000,
+                     a->boulder.won ? "true" : "false");
         break;
     default:
         n = 0;
