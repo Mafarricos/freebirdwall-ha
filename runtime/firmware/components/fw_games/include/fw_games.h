@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Prince of Persia and Space Invaders for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -253,6 +253,67 @@ void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
  * Out of range is '.' (rooms connect sideways; the pit falls out below).
  * Exposed for tests. */
 char fw_masmorra_tile(int room, int col, int row);
+
+/* ------------------------------------------------------------ Invaders */
+
+/* Space Invaders for the owner's own wall, sprites drawn for this project:
+ * an 11x5 formation marching, dropping and quickening as it thins, a cannon
+ * under four shields that shots (and marching invaders) eat away pixel by
+ * pixel, answering enemy fire, a mystery ship for bonus points, three
+ * lives and an extra cannon every 1500 points. Levels start lower and
+ * faster; the game ends when the lives run out or the formation lands.
+ * Positions in 1/256 px where they move smoothly, fixed ticks, no
+ * allocation. Controls: held left/right and attack (fire), or dir/target. */
+#define FW_INVADERS_COLS 11
+#define FW_INVADERS_ROWS 5
+#define FW_INVADERS_LIVES 3
+#define FW_INVADERS_SHIELDS 4
+#define FW_INVADERS_SHIELD_Y 48
+#define FW_INVADERS_CANNON_Y 57
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    int32_t cannon_x;                   /* left edge, 1/256 px */
+    bool shot_active;                   /* the cannon's one shot */
+    int32_t shot_x, shot_y;             /* 1/256 px */
+    int fire_cd;                        /* ticks before the next shot */
+    struct FwInvadersShot {
+        int32_t x, y;                   /* 1/256 px */
+        bool active;
+    } eshot[4];                         /* the invaders' answering fire */
+    uint16_t alive[FW_INVADERS_ROWS];   /* bit c = invader in column c */
+    int alive_count;
+    int form_x, form_y;                 /* formation origin, panel px */
+    int8_t form_dir;                    /* -1 / +1 */
+    int step_timer;                     /* ticks to the next march step */
+    uint8_t frame;                      /* marching animation frame */
+    int fire_timer;                     /* ticks to the next enemy shot */
+    bool mystery_active;
+    int32_t mystery_x;                  /* left edge, 1/256 px */
+    int8_t mystery_dir;
+    int mystery_timer;                  /* ticks to the next mystery ship */
+    uint16_t shields[FW_INVADERS_SHIELDS][6];   /* 12 px a row, bit 11 leftmost */
+    uint32_t score;
+    int lives, level;
+    int next_extra;                     /* score of the next extra cannon */
+    int wait;                           /* READY: ticks until it starts */
+    int boom_x, boom_y, boom_timer;     /* the last explosion */
+    bool cannon_boom;                   /* the cannon is the explosion */
+    uint8_t prev_held;                  /* for the fire edge (start / restart) */
+    uint32_t ticks;
+} FwInvaders;
+
+void fw_invaders_init(FwInvaders *g, int width, int height, uint32_t seed);
+void fw_invaders_tick(FwInvaders *g, const FwGameInput *in);   /* uses p[0] */
+void fw_invaders_draw(const FwInvaders *g, const FwSurface *s);
+/* Formation and shield geometry, exposed for tests. */
+int fw_invaders_invader_x(const FwInvaders *g, int col);
+int fw_invaders_invader_y(const FwInvaders *g, int row);
+int fw_invaders_shield_x(const FwInvaders *g, int i);
+/* Ticks between march steps with this many invaders left at this level. */
+int fw_invaders_step_ticks(int alive, int level);
 #ifdef __cplusplus
 }
 #endif
