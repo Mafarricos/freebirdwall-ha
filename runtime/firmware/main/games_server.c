@@ -391,9 +391,6 @@ static esp_err_t manifest_handler(httpd_req_t *req){
 }
 
 static esp_err_t send_state(httpd_req_t *req){
-    static const char *const games[] = {"none", "pong", "breakout", "tetris", "snake", "masmorra",
-                                        "minesweeper", "boulder"};
-                                        "missile", "galaga"};
     static const char *const games[] = {"none", "pong", "breakout", "tetris", "snake", "masmorra", "pacman", "invaders", "frogger", "asteroids", "bomberman", "sokoban", "2048", "lode", "centipede", "minesweeper", "boulder", "missile", "galaga"};
     char body[160];
     int players = 0;
