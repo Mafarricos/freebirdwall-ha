@@ -142,7 +142,7 @@ Sensors (wall → HA):
 | `sensor.flightwall_screen` | what the panel shows now: `flights`, `tracked`, `energia`, `jardim`, `maquinas`, `youtube`, `matrix`, `clock`, `weather`, `text`, `dots`, `blank`, `game`, `qr`, `pair_code`, `wifi`, `setup`, `sync`, `configure`, `demo`, `starting` |
 | `sensor.flightwall_nearest_flight` | callsign of the first flight in the feed answer (the nearest the wall knows), unknown when none; attributes `route`, `airline`, `altitude_m`, `speed_kmh` |
 | `sensor.flightwall_flights` | flights nearby (shown + overflow) |
-| `sensor.flightwall_game` / `sensor.flightwall_game_score` | game on (`pong`/`breakout`/`tetris`/`snake`/`masmorra`/`none`) and its score (`3-5`, points) |
+| `sensor.flightwall_game` / `sensor.flightwall_game_score` | game on (`pong`/`breakout`/`tetris`/`snake`/`masmorra`/`invaders`/`none`) and its score (`3-5`, points) |
 | `sensor.flightwall_firmware`, `sensor.flightwall_uptime` (min), `sensor.flightwall_wifi_rssi` (dBm), `sensor.flightwall_free_heap` (KiB) | diagnostics |
 | `binary_sensor.flightwall_update_available` | a newer signed OTA was found; attribute `available` is its version |
 

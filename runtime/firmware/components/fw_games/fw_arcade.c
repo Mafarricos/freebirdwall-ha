@@ -58,6 +58,7 @@ static void start(FwArcade *a, FwArcadeGame game, uint32_t now){
     case FW_ARCADE_TETRIS: fw_tetris_init(&a->tetris, a->width, a->height, a->seed); break;
     case FW_ARCADE_SNAKE: fw_snake_init(&a->snake, a->width, a->height, a->seed); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_init(&a->masmorra, a->width, a->height, a->seed); break;
+    case FW_ARCADE_INVADERS: fw_invaders_init(&a->invaders, a->width, a->height, a->seed); break;
     case FW_ARCADE_OFF: break;
     }
     a->game = game;
@@ -91,6 +92,7 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         case 't': start(a, FW_ARCADE_TETRIS, now); break;
         case 's': start(a, FW_ARCADE_SNAKE, now); break;
         case 'm': start(a, FW_ARCADE_MASMORRA, now); break;
+        case 'i': start(a, FW_ARCADE_INVADERS, now); break;
         default: return false;
         }
         break;
@@ -146,6 +148,7 @@ static FwGamePhase phase(const FwArcade *a){
     case FW_ARCADE_TETRIS: return a->tetris.phase;
     case FW_ARCADE_SNAKE: return a->snake.phase;
     case FW_ARCADE_MASMORRA: return a->masmorra.phase;
+    case FW_ARCADE_INVADERS: return a->invaders.phase;
     case FW_ARCADE_OFF: return FW_GAME_READY;
     }
     return FW_GAME_READY;
@@ -207,6 +210,14 @@ static void tick(FwArcade *a){
         if (hp != a->masmorra.hp || room != a->masmorra.room) ++a->serial;
         break;
     }
+    case FW_ARCADE_INVADERS: {
+        uint32_t score = a->invaders.score;
+        int lives = a->invaders.lives, level = a->invaders.level;
+        in.p[0] = solo_player(a);        /* one cannon */
+        fw_invaders_tick(&a->invaders, &in);
+        if (score != a->invaders.score || lives != a->invaders.lives || level != a->invaders.level) ++a->serial;
+        break;
+    }
     case FW_ARCADE_OFF:
         break;
     }
@@ -241,6 +252,7 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s){
     case FW_ARCADE_TETRIS: fw_tetris_draw(&a->tetris, s); break;
     case FW_ARCADE_SNAKE: fw_snake_draw(&a->snake, s); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_draw(&a->masmorra, s); break;
+    case FW_ARCADE_INVADERS: fw_invaders_draw(&a->invaders, s); break;
     case FW_ARCADE_OFF: break;
     }
 }
@@ -282,6 +294,13 @@ size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap){
                      phases[a->masmorra.phase], slot, players(a), a->masmorra.hp,
                      (a->masmorra.time_left * FW_GAME_TICK_MS + 999) / 1000,
                      a->masmorra.room + 1, a->masmorra.won ? "true" : "false");
+        break;
+    case FW_ARCADE_INVADERS:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"invaders\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":%lu,"
+                     "\"lives\":%d,\"level\":%d}",
+                     phases[a->invaders.phase], slot, players(a), (unsigned long)a->invaders.score,
+                     a->invaders.lives, a->invaders.level);
         break;
     default:
         n = 0;

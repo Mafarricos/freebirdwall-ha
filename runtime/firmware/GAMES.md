@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia and Space Invaders
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All six are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -105,10 +105,40 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Space Invaders (`fw_invaders.c`)
+
+Space Invaders for the owner's own wall, named after the original at his
+request; the sprites are drawn for this project — no original game assets
+or code are copied.
+
+- The classic formation on the wide panel: 11×5 invaders (7×5 px sprites,
+  three kinds, two marching frames, a colour a row) under an 8 px HUD
+  (score, level, spare cannons). The formation steps 2 px sideways,
+  drops 2 px and reverses at the edges, and quickens as it thins — a step
+  every 500 ms at full strength, every 60 ms for the last invader — and
+  each level starts 2 px lower (to a cap) and a little faster.
+- The cannon (11×5, green) under four shields (12×6): shields are eaten
+  away pixel by pixel by shots from either side, and invaders marching
+  through them eat what they touch. One cannon shot at a time (2.5
+  px/tick); hold FIRE to shoot again the moment it lands. The invaders
+  answer from their bottom row — two shots at a time at level 1, more and
+  oftener as levels rise, a third of them aimed near the cannon — as
+  zigzag bolts; opposing shots cancel each other out.
+- 30/20/20/10/10 points a row, top to bottom; a red mystery ship crosses
+  the top every 20 s or so for 50–300 bonus points; three lives and an
+  extra cannon every 1500 points. Clearing the wave rebuilds the shields
+  and starts the next level; the game ends when the lives run out or the
+  formation reaches the cannon.
+- Controls are held buttons, sent as a mask (`B <0..63>`, `FW_HELD_*`):
+  big ◀ ▶ and FIRE buttons on the phone page; arrow keys and space on a
+  keyboard. A dragged position or held direction also steers the cannon.
+- No allocation, per frame or otherwise: the state is one 228-byte struct
+  and the sprites are constants in flash.
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all six
   games (plus Pong's 2nd-player join) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
@@ -118,13 +148,15 @@ prototype so nothing on the wire changes.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
   left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
+  drop, Drop; Snake: a D-pad; Prince: ◀ ▶ ▲ ▼, Attack, Block; Invaders:
+  big ◀ ▶ and FIRE; arrow keys and space work too), Serve / Drop /
   Restart, hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G i` start Pong / Breakout / Tetris / Snake /
+  Prince of Persia / Space Invaders, `X` end, `B <0..63>` the held-button
+  mask (Prince, Invaders), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -169,7 +201,18 @@ play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
 door, timeout, death, a 20 000-tick determinism soak, drawing every room,
 the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
-scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
+scripted player that finishes the whole dungeon. `tests/test_invaders.c`: formation geometry and the march (step, edge
+drop and reversal, quickening as it thins and per level), cannon
+movement (held, drag, direction, clamping) and one-shot-at-a-time
+fire with held refire, kills and row points, the extra cannon at 1500,
+shield erosion by both sides' shots and by marching invaders, enemy
+fire, death / respawn / last-life game over / restart, the mystery
+ship's crossing and bonus, clearing a wave into a lower next level,
+landing as game over, drawing, a 200 000-tick random soak with
+invariants, a 20 000-tick determinism replay, and the arcade wiring
+(`G i`, the `B` mask moving and firing, status JSON). A scripted
+dodging player was also simulated offline: games of 1.5–3 minutes
+reaching levels 2–5 before the formation lands. `tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it
