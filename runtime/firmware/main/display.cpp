@@ -1784,7 +1784,7 @@ extern "C" bool fw_display_start(void){
                   Width, Height, CONFIG_FW_DISPLAY_BRIGHTNESS);
     fw_mem_report("display_ready", extra);
 
-    if (xTaskCreate(animate, "fw_panel", 6144, nullptr, 2, nullptr) != pdPASS)
+    if (xTaskCreate(animate, "fw_panel", 5632, nullptr, 2, nullptr) != pdPASS)
         fw_mem_report("display_task_failed", nullptr);
     return true;
 }

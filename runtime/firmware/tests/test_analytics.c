@@ -195,7 +195,7 @@ static void test_types_airports_rare_heat(void){
     /* Heatmap should have multiple cells lit along the segment */
     {
         int lit = 0;
-        for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i) lit += A.heat.cells[i] > 0;
+        for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i) lit += fw_an_heat_cell(&A, i) > 0;
         CHECK(lit >= 4 && A.heat.points == 2 && A.heat.since == T0);
     }
     /* Small area tweak keeps the heatmap; major relocation resets it */
@@ -225,12 +225,12 @@ static void test_heat_busy_feed(void){
         }
     {
         int lit = 0, total = 0;
-        for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i) { lit += A.heat.cells[i] > 0; total += A.heat.cells[i]; }
+        for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i) { lit += fw_an_heat_cell(&A, i) > 0; total += fw_an_heat_cell(&A, i); }
         CHECK(lit == 840 && total == 840);
     }
     for (int poll = 3; poll < 10; ++poll)                  /* T0 parks: no new hits */
         fw_an_position(&A, fw_an_flight_key(NULL, "T0", NULL), 4.0 - C * 0.5, C * 6.5, T0 + 15 * poll);
-    CHECK(A.heat.cells[6] == 1);
+    CHECK(fw_an_heat_cell(&A, 6) == 1);
 }
 
 static void test_json(void){
@@ -308,6 +308,12 @@ static void test_checkpoint(void){
      * keeps every count but starts the heat map over */
     {
         uint32_t c = 0xffffffffu;
+        uint8_t keep2[FW_AN_GRID * FW_AN_GRID / 2];
+        memcpy(keep2, A.heat.cells, sizeof keep2);
+        memset(A.heat.cells, 0, sizeof A.heat.cells);
+        A.heat.cells[2] = 0x09;   /* sparse in both formats */
+        n = fw_an_save(&A, blob, sizeof blob);
+        memcpy(A.heat.cells, keep2, sizeof keep2);
         blob[4] = 2; blob[5] = 0;
         for (size_t i = 0; i < n - 4; ++i) {
             c ^= blob[i];
@@ -319,18 +325,18 @@ static void test_checkpoint(void){
         CHECK(fw_an_load(&B, blob, n));
         CHECK(B.total_sightings == A.total_sightings && memcmp(A.hours, B.hours, sizeof A.hours) == 0);
         CHECK(B.heat.dlat == A.heat.dlat && B.heat.points == 0 && B.heat.since == 0 && B.heat.scale == 1);
-        for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i) CHECK(!B.heat.cells[i]);
+        for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i) CHECK(!fw_an_heat_cell(&B, i));
         n = fw_an_save(&A, blob, sizeof blob);
     }
     /* a version 3 checkpoint from a 40x40 grid keeps every count, and its
      * heat cells (which do not map onto this grid) are dropped */
     {
         uint32_t c = 0xffffffffu;
-        uint8_t keep[FW_AN_GRID * FW_AN_GRID];
+        uint8_t keep[FW_AN_GRID * FW_AN_GRID / 2];
         memcpy(keep, A.heat.cells, sizeof keep);
         memset(A.heat.cells, 0, sizeof A.heat.cells);
-        A.heat.cells[5] = 9;
-        A.heat.cells[1599] = 3;
+        A.heat.cells[2] = 0x90;   /* packed: cell 5 = 9 */
+        A.heat.cells[799] = 0x30; /* packed: cell 1599 = 3 */
         n = fw_an_save(&A, blob, sizeof blob);
         memcpy(A.heat.cells, keep, sizeof keep);
         blob[4] = 3; blob[5] = 0; blob[11] = 40;
@@ -342,9 +348,9 @@ static void test_checkpoint(void){
         blob[n - 4] = (uint8_t)c; blob[n - 3] = (uint8_t)(c >> 8); blob[n - 2] = (uint8_t)(c >> 16); blob[n - 1] = (uint8_t)(c >> 24);
         fw_an_init(&B);
         CHECK(fw_an_load(&B, blob, n));
-        CHECK(B.total_sightings == A.total_sightings && B.heat.points == 0 && !B.heat.cells[5] && !B.heat.cells[1599]);
+        CHECK(B.total_sightings == A.total_sightings && B.heat.points == 0 && !fw_an_heat_cell(&B, 5) && !fw_an_heat_cell(&B, 1599));
         /* the counts are a fixed size: a fully lit grid still fits */
-        memset(A.heat.cells, 200, sizeof A.heat.cells);
+        memset(A.heat.cells, 0xFF, sizeof A.heat.cells); /* every 4-bit cell at 15 */
         n = fw_an_save(&A, blob, sizeof blob);
         CHECK(n > 0 && n <= FW_AN_BLOB_MAX);
         memcpy(A.heat.cells, keep, sizeof keep);

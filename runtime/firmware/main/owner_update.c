@@ -624,7 +624,7 @@ bool fw_owner_update_start(bool display_ok){
     fw_mem_report("update_service", extra);
     c.server_port = FW_UPDATE_PORT;
     c.ctrl_port = 32773;
-    c.stack_size = 6144;
+    c.stack_size = 5120;
     c.max_open_sockets = 2;
     c.lru_purge_enable = true;
     c.recv_wait_timeout = 10;

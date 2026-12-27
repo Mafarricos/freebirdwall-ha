@@ -1,7 +1,7 @@
 # Analytics — bounded, on the device
 
 Owned on-device implementation matching Plus Analytics (5.0): aggregate on the
-board in bounded RAM (~18.2 KiB total), stream JSON directly with zero heap,
+board in bounded RAM (~16.2 KiB total), stream JSON directly with zero heap,
 and draw the heat map and rankings in the browser.
 
 ## What is kept (`components/fw_analytics`)
@@ -25,7 +25,7 @@ and draw the heat map and rankings in the browser.
   type codes in `One of a kind`, `Very rare`, and `Notable` tiers; 0 bytes of
   RAM) records the 16 most recent rare sightings with type, callsign,
   registration, airline, route and timestamp.
-- **Flight-path heat map:** a 64×64 spatial density grid (4 KiB; ~0.2–0.3 km²
+- **Flight-path heat map:** a 64×64 spatial density grid (4 bits per cell, 2 KiB; ~0.2–0.3 km²
   per cell for one 15 km watch area, coarser when it spans several areas) with auto-scaling and a 128-entry active-track table
   (8 bytes each) that Bresenham-interpolates continuous corridor lines between
   consecutive position fixes of each aircraft. A busy feed passes well over a
@@ -35,12 +35,14 @@ and draw the heat map and rankings in the browser.
   density field and colors it once, scaled to its busiest 1.5%.
 - **Streaming JSON export** (`fw_an_json_stream`): streams directly into HTTP
   chunks with zero heap allocation and no `fw_big` contention.
-- **Checkpoint v4** (`fw_an_save` / `fw_an_load`): hours, days (airlines, types,
+- **Checkpoint v5** (`fw_an_save` / `fw_an_load`): hours, days (airlines, types,
   airports, routes), rare sightings, sparse/dense heat map, and totals in a
   versioned little-endian blob (up to 16 KiB: ~9.3 KiB of counts, a fixed size,
-  plus at most a dense 4 KiB grid) with CRC-32; damaged or foreign blobs are
+  plus at most a dense 2 KiB packed grid) with CRC-32; damaged or foreign blobs are
   refused and live state is kept. A v2 blob (heat painted by aircraft on the
-  ground too) or a v3 blob (40×40 grid) still loads, without its heat cells.
+  ground too) or a v3 blob (40×40 grid) still loads, without its heat cells;
+  a v4 blob (byte cells) loads with its cells packed to 4 bits and the
+  scale multiplied by 16, keeping the same magnitudes.
 
 ## On the wall (`main/stats.c`, `main/explore.cpp`)
 

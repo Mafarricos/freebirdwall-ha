@@ -16,7 +16,7 @@
 #include "feed.h"
 #include "memory_probe.h"
 
-static FwAnalytics *s_an;          /* ~15.5 KiB, allocated once at start */
+static FwAnalytics *s_an;          /* ~16.2 KiB, allocated once at start */
 static SemaphoreHandle_t s_lock;
 static uint32_t s_now;             /* set by fw_stats_begin, used by its flights */
 static int s_offset;

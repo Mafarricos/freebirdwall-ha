@@ -450,7 +450,7 @@ static bool client_start(void) {
         .lwt_retain = 1,
         .keepalive = 60,
         .disable_auto_reconnect = true,     /* our backoff, below */
-        .buffer_size = 1024,
+        .buffer_size = 512,
         .out_buffer_size = 1024,
         .task_stack = 4096,
         .network_timeout_ms = 10000,
@@ -531,6 +531,6 @@ void fw_ha_mqtt_start(void) {
         ESP_LOGE(TAG, "no memory for the MQTT command queue");
         return;
     }
-    if (xTaskCreate(mqtt_task, "ha_mqtt", 6144, NULL, 2, NULL) != pdPASS)
+    if (xTaskCreate(mqtt_task, "ha_mqtt", 5120, NULL, 2, NULL) != pdPASS)
         ESP_LOGE(TAG, "MQTT task did not start");
 }

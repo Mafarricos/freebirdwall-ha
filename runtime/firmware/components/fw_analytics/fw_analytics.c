@@ -9,9 +9,9 @@
 #define WAYS 8
 #define SETS (FW_AN_RECENT / WAYS)
 #define MAGIC 0x4e415746u            /* "FWAN" little endian */
-#define VERSION 4                    /* 3: heat cells count airborne aircraft only; 4: 64x64 */
+#define VERSION 5                    /* 3: airborne only; 4: 64x64; 5: 4-bit heat cells */
 #define TRACK_GAP_S 120u             /* max seconds between consecutive fixes to draw a path segment */
-#define HEAT_CEIL 240u               /* halve grid and double scale when any cell hits this */
+#define HEAT_CEIL 14u                /* halve grid and double scale when any 4-bit cell hits this */
 #define PI_D 3.14159265358979323846
 
 /* Curated global rarity table by ICAO aircraft type designator (sorted by
@@ -290,6 +290,11 @@ static void record_rare(FwAnalytics *a, const FwAnObs *obs, uint8_t tier, uint32
 
 /* ------------------------------------------------------------ flight-path heatmap */
 
+static void heat_set(FwAnalytics *a, int idx, uint8_t v){
+    uint8_t *b = &a->heat.cells[idx >> 1];
+    *b = (idx & 1) ? (uint8_t)((*b & 0x0F) | (v << 4)) : (uint8_t)((*b & 0xF0) | (v & 0x0F));
+}
+
 static void heat_reset(FwAnalytics *a){
     memset(a->heat.cells, 0, sizeof a->heat.cells);
     memset(a->tracks, 0, sizeof a->tracks);
@@ -339,10 +344,11 @@ static void heat_hit(FwAnalytics *a, int x, int y){
     int idx;
     if (x < 0 || x >= FW_AN_GRID || y < 0 || y >= FW_AN_GRID) return;
     idx = y * FW_AN_GRID + x;
-    if (a->heat.cells[idx] < 255) ++a->heat.cells[idx];
-    if (a->heat.cells[idx] >= HEAT_CEIL && a->heat.scale < 32768u) {
+    uint8_t v = fw_an_heat_cell(a, idx);
+    if (v < 15) heat_set(a, idx, (uint8_t)(v + 1));
+    if ((unsigned)v + 1u >= HEAT_CEIL && a->heat.scale < 32768u) {
         for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i)
-            a->heat.cells[i] = (uint8_t)((a->heat.cells[i] + 1u) >> 1);
+            heat_set(a, i, (uint8_t)((fw_an_heat_cell(a, i) + 1u) >> 1));
         a->heat.scale = (uint16_t)(a->heat.scale * 2u);
     }
 }
@@ -651,8 +657,9 @@ void fw_an_json_stream(const FwAnalytics *a, FwAnEmit emit, void *ctx){
            (unsigned)(a->heat.scale ? a->heat.scale : 1), (unsigned)a->heat.since, (unsigned)a->heat.points);
         first = true;
         for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i) {
-            if (!a->heat.cells[i]) continue;
-            sf(&s, "%s[%d,%u]", first ? "" : ",", i, (unsigned)a->heat.cells[i]);
+            uint8_t v = fw_an_heat_cell(a, i);
+            if (!v) continue;
+            sf(&s, "%s[%d,%u]", first ? "" : ",", i, (unsigned)v);
             first = false;
         }
         sf(&s, "]}");
@@ -790,14 +797,15 @@ size_t fw_an_save(const FwAnalytics *a, uint8_t *buf, size_t cap){
     w16(&w, a->heat.scale ? a->heat.scale : 1);
     w16(&w, a->heat.points);
     for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i)
-        if (a->heat.cells[i]) ++nonzero;
+        if (fw_an_heat_cell(a, i)) ++nonzero;
     if ((size_t)nonzero * 3u < sizeof a->heat.cells) {
         w8(&w, 1); /* sparse */
         w16(&w, nonzero);
         for (int i = 0; i < FW_AN_GRID * FW_AN_GRID; ++i) {
-            if (!a->heat.cells[i]) continue;
+            uint8_t v = fw_an_heat_cell(a, i);
+            if (!v) continue;
             w16(&w, (uint16_t)i);
-            w8(&w, a->heat.cells[i]);
+            w8(&w, v);
         }
     } else {
         w8(&w, 0); /* dense */
@@ -897,7 +905,9 @@ static bool parse(const uint8_t *buf, size_t len, FwAnalytics *out){
         out->heat.dlat = hdlat;
         out->heat.dlon = hdlon;
         out->heat.since = hsince;
-        out->heat.scale = scale;
+        /* Pre-v5 cells were bytes: stored values are divided by 16 below,
+         * so the scale grows by 16 to keep the same magnitudes. */
+        out->heat.scale = version < 5 && scale <= 2047 ? (uint16_t)(scale * 16u) : scale;
         out->heat.points = pts;
         memset(out->heat.cells, 0, sizeof out->heat.cells);
     }
@@ -908,14 +918,18 @@ static bool parse(const uint8_t *buf, size_t len, FwAnalytics *out){
             uint16_t idx = (uint16_t)r16(&r);
             uint8_t val = (uint8_t)r8(&r);
             if (idx >= grid * grid) return false;
-            if (out && !old_heat) out->heat.cells[idx] = val;
+            if (out && !old_heat) heat_set(out, idx, version < 5 ? (uint8_t)((val + 8u) >> 4) : (uint8_t)(val > 15 ? 15 : val));
         }
     } else if (mode == 0) {
-        if (out && !old_heat) rbytes(&r, out->heat.cells, sizeof out->heat.cells);
-        else {
-            if (r.pos + (size_t)grid * grid > r.len) return false;
-            r.pos += (size_t)grid * grid;
+        size_t dense = version < 5 ? (size_t)grid * grid : (size_t)grid * grid / 2;
+        if (r.pos + dense > r.len) return false;
+        if (out && !old_heat && version < 5) {
+            for (int i = 0; i < grid * grid; ++i)
+                heat_set(out, i, (uint8_t)((r.p[r.pos + i] + 8u) >> 4));
+        } else if (out && !old_heat) {
+            memcpy(out->heat.cells, r.p + r.pos, dense);
         }
+        r.pos += dense;
     } else {
         return false;
     }
