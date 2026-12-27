@@ -1,4 +1,4 @@
-/* Desktop tests for Principe das Masmorras (fw_masmorra) and its arcade
+/* Desktop tests for Prince of Persia (fw_masmorra) and its arcade
  * wiring. Run: py tests/run_host_tests.py */
 #include <stdio.h>
 #include <stdlib.h>
@@ -261,11 +261,20 @@ static void test_determinism_and_soak(void){
 }
 
 /* framebuffer draw: something is drawn, nothing out of bounds (the surface
- * callback only fires in bounds; count lit pixels per room/phase) */
-static uint8_t fb[64][128];
+ * callback only fires in bounds; count lit pixels per room/phase), and
+ * the classic look is really there -- white turban/trousers and red sash
+ * on the prince, torch flames, stone, blue guard, lattice gate */
+static FwRgb fb[64][128];
 static void fb_pixel(void *ctx, int x, int y, FwRgb c){
     (void)ctx;
-    fb[y][x] = (uint8_t)(c.r | c.g | c.b);
+    fb[y][x] = c;
+}
+static int fb_count(int r, int g, int b){
+    int n = 0;
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 128; ++x)
+            n += fb[y][x].r == r && fb[y][x].g == g && fb[y][x].b == b;
+    return n;
 }
 static void test_draw(void){
     FwSurface s = {NULL, 128, 64, fb_pixel, NULL};
@@ -277,12 +286,36 @@ static void test_draw(void){
         fw_masmorra_draw(&G, &s);
         lit = 0;
         for (int y = 0; y < 64; ++y)
-            for (int x = 0; x < 128; ++x) lit += fb[y][x] != 0;
+            for (int x = 0; x < 128; ++x)
+                lit += (fb[y][x].r | fb[y][x].g | fb[y][x].b) != 0;
         CHECK(lit > 800);
+        CHECK(fb_count(246, 242, 230) > 12);      /* white turban + trousers */
+        CHECK(fb_count(204, 32, 40) >= 5);        /* red sash */
+        CHECK(fb_count(255, 128, 24) > 4);        /* torch flames */
+        CHECK(fb_count(104, 96, 84) > 100);       /* grey stone blocks */
+        CHECK(fb_count(232, 40, 44) > 20);        /* life triangles */
+        if (room > 0) CHECK(fb_count(44, 76, 168) > 12);   /* blue guard */
     }
+    /* the gate: bars down while its guard lives, warm light once he falls */
+    start(5);
+    G.room = 3;
+    memset(fb, 0, sizeof fb);
+    fw_masmorra_draw(&G, &s);
+    CHECK(fb_count(255, 224, 150) == 0);
+    G.guard[3].alive = false;
+    memset(fb, 0, sizeof fb);
+    fw_masmorra_draw(&G, &s);
+    CHECK(fb_count(255, 224, 150) > 20);          /* open gate glow */
+    /* blocking draws the blade up in front of the prince */
+    start(5);
+    G.prev_held = FW_HELD_BLOCK;
+    memset(fb, 0, sizeof fb);
+    fw_masmorra_draw(&G, &s);
+    CHECK(fb_count(228, 236, 244) > 4);           /* steel blade */
     fw_masmorra_init(&G, 128, 64, 5);     /* READY banner */
     memset(fb, 0, sizeof fb);
     fw_masmorra_draw(&G, &s);
+    CHECK(fb_count(255, 204, 64) > 40);           /* gold PRINCE OF PERSIA */
     G.phase = FW_GAME_OVER;
     G.won = true;
     memset(fb, 0, sizeof fb);

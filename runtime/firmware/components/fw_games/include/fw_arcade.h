@@ -7,7 +7,7 @@
  *
  * Phone -> board messages (text, one per WebSocket frame):
  *   "G p" / "G b" / "G t" / "G s" / "G m"  start Pong / Breakout / Tetris /
- *                      Snake / Masmorra
+ *                      Snake / Prince of Persia
  *   "B <0..63>"    held-button mask (FW_HELD_*), sent on every change
  *   "X"  end the game
  *   "T <px>"       drag: paddle centre at px (-1 = finger lifted)
@@ -78,7 +78,7 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s);
 
 /* {"game":"pong","phase":"playing","you":0,"players":2,"score":[3,5]} or for
  * Breakout "score":120,"lives":3,"level":1, Tetris "score":..,"lines":..,
- * "level":.., Snake "score":..,"length":.., Masmorra "hp":..,"time":..,
+ * "level":.., Snake "score":..,"length":.., Prince "hp":..,"time":..,
  * "room":..,"won":..; "game":"none" when off. Returns
  * the full length (like snprintf). */
 size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap);
