@@ -87,6 +87,24 @@ if (helpers && block) {
         e2.owned_config.auto_update === true,
         'edits() sends quiet_text and auto_update: ' + JSON.stringify(e2));
 }
+
+// Firmware Check now: poll long enough for a slow HTTPS check (~60s),
+// and never claim 'newest' after a failed check.
+check(html.includes('fwLoad(30)'), 'Check now polls up to ~60s');
+const fw = html.match(/function fwText\(f\)\{[\s\S]*?\n\}/);
+check(!!fw, 'fwText present');
+if (fw) {
+  eval('function fwDay(b){return b?b.slice(0,10):""}');
+  eval('function fwName(id,ver,built){return id?id:ver+(built?" (built "+fwDay(built)+")":"")}');
+  eval(fw[0]);
+  const base = {build_id:'2026.12.27-1020.abc', running:'1', keyed:true, checked:1};
+  check(fwText({...base, state:'failed', newer:false, error:'timeout'})
+          .indexOf('newest') < 0, 'failed check does not claim newest');
+  check(fwText({...base, state:'idle', newer:false})
+          .includes('newest'), 'idle checked claims newest');
+  check(fwText({...base, state:'checking', newer:false})
+          .includes('Checking'), 'checking state shown');
+}
 console.log(fails ? fails + ' FAILURES' : 'test_dashboard_edits: PASS');
 process.exit(fails ? 1 : 0);
 """

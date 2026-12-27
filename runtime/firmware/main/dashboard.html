@@ -1455,7 +1455,7 @@ function fwText(f){var t='Installed: '+fwName(f.build_id,f.running,f.running_bui
  if(f.state==='installing')return t+'Installing\u2026 the wall restarts in a moment.';
  if(f.state==='checking')return t+'Checking\u2026';
  if(f.newer)t+='Available: '+fwName(f.available_build_id,f.available,f.available_built)+'.';
- else if(f.checked)t+='This is the newest version.';
+ else if(f.checked&&f.state!=='failed')t+='This is the newest version.';
  if(f.state==='failed'&&f.error)t+=' Last try: '+f.error+'.';
  if(!f.keyed)t+=' Updates need one install with the USB installer first.';
  return t}
@@ -1669,9 +1669,9 @@ function wire(root){
  var so2=$('#signout',root);if(so2)so2.onclick=function(){signedOut();toast('Signed out')};
  var se=$('#signout-all',root);if(se)se.onclick=function(){if(!confirm('Sign out every browser? Each will need a new code from the wall.'))return;
    api('/api/pair/forget',{method:'POST'}).then(function(){signedOut();toast('Signed out everywhere')}).catch(failed)};
- var fc=$('#fw-check',root);if(fc){fwLoad(0);fc.onclick=function(){api('/api/firmware/check',{method:'POST'}).then(function(){toast('Checking the website\u2026');fwLoad(5)}).catch(function(e){toast(e.message)})};
+ var fc=$('#fw-check',root);if(fc){fwLoad(0);fc.onclick=function(){api('/api/firmware/check',{method:'POST'}).then(function(){toast('Checking the website\u2026');fwLoad(30) /* poll up to ~60s: a slow check must not leave stale 'newest' text */}).catch(function(e){toast(e.message)})};
    $('#fw-install',root).onclick=function(){if(!confirm('Install the new firmware? The wall restarts when it is done, in a minute or two. Your settings stay.'))return;
-     api('/api/firmware/install',{method:'POST'}).then(function(){toast('Downloading the update\u2026');fwLoad(3)}).catch(function(e){toast(e.message)})}}
+     api('/api/firmware/install',{method:'POST'}).then(function(){toast('Downloading the update\u2026');fwLoad(30)}).catch(function(e){toast(e.message)})}}
  var fr=$('#factory-reset',root);if(fr)fr.onclick=function(){
    var t=prompt('This erases your Wi\u2011Fi, settings and stats from the wall. It cannot be undone.\n\nType RESET to confirm.');
    if(t===null)return;if(t.trim().toUpperCase()!=='RESET'){toast('Not reset: type RESET to confirm');return}
