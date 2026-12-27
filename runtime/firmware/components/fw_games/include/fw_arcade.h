@@ -8,12 +8,36 @@
  * Phone -> board messages (text, one per WebSocket frame):
  *   "G p" / "G b" / "G t" / "G s" / "G m" / "G c"  start Pong / Breakout /
  *                      Tetris / Snake / Prince of Persia / Pac-Man
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G i"  start Pong / Breakout /
+ *                      Tetris / Snake / Prince of Persia / Space Invaders
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G f"  start Pong / Breakout /
+ *                      Tetris / Snake / Prince of Persia / Frogger
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G o"  start Pong / Breakout /
+ *                      Tetris / Snake / Prince of Persia / Bomberman
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G k" / "G 2"  start Pong /
+ *                      Breakout / Tetris / Snake / Prince of Persia /
+ *                      Sokoban / 2048
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G l"  start Pong / Breakout /
+ *                      Tetris / Snake / Prince of Persia / Lode Runner
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G e"  start Pong / Breakout /
+ *                      Tetris / Snake / Prince of Persia / Centipede
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G i" / "G d"  start Pong /
+ *                      Breakout / Tetris / Snake / Prince of Persia /
+ *                      Minesweeper / Boulder Dash
+ *   "G p" / "G b" / "G t" / "G s" / "G m" / "G r" / "G g"
+ *                      start Pong / Breakout / Tetris / Snake /
+ *                      Prince of Persia / Missile Command / Galaga
+ *   "P <x> <y>"    crosshair at panel pixels (Missile Command)
  *   "B <0..63>"    held-button mask (FW_HELD_*), sent on every change
  *   "X"  end the game
  *   "T <px>"       drag: paddle centre at px (-1 = finger lifted)
  *   "D <-1|0|1>"   held direction             "A"  serve / start again
- *   "K <l|r|u|d|o|f>"  key press (Tetris/Snake): left/right/up/down,
- *                      rotate, hard drop; queued, one fed a tick
+ *   "K <l|r|u|d|o|f|z|n>"  key press (cell games): left/right/up/down,
+ *                      rotate (Sokoban: next level), hard drop, undo,
+ *                      restart; queued, one fed a tick
+ *   "K <l|r|u|d|o|f|z|n|e>"  key press: left/right/up/down, rotate,
+ *                      hard drop / reveal, flag, new game, difficulty;
+ *                      queued, one fed a tick
  * Board -> phone: fw_arcade_status() JSON. */
 #include <stdbool.h>
 #include <stddef.h>
@@ -36,6 +60,18 @@ typedef enum {
     FW_ARCADE_SNAKE,
     FW_ARCADE_MASMORRA,
     FW_ARCADE_PACMAN,
+    FW_ARCADE_INVADERS,
+    FW_ARCADE_FROGGER,
+    FW_ARCADE_ASTEROIDS,
+    FW_ARCADE_BOMBERMAN,
+    FW_ARCADE_SOKOBAN,
+    FW_ARCADE_2048,
+    FW_ARCADE_LODE,
+    FW_ARCADE_CENTIPEDE,
+    FW_ARCADE_MINESWEEPER,
+    FW_ARCADE_BOULDER,
+    FW_ARCADE_MISSILE,
+    FW_ARCADE_GALAGA,
 } FwArcadeGame;
 
 #define FW_ARCADE_KEY_QUEUE 16
@@ -49,6 +85,19 @@ typedef struct {
     FwSnake snake;
     FwMasmorra masmorra;
     FwPacman pacman;
+    FwInvaders invaders;
+    FwFrogger frogger;
+    FwAsteroids asteroids;
+    FwBomberman bomberman;
+    FwSokoban sokoban;
+    Fw2048 game2048;
+    uint32_t best_2048;          /* 2048 session record, kept between starts */
+    FwLode lode;
+    FwCentipede centipede;
+    FwMinesweeper minesweeper;
+    FwBoulder boulder;
+    FwMissile missile;
+    FwGalaga galaga;
     uint8_t keys[FW_ARCADE_KEY_QUEUE];   /* FwGameKey ring, oldest at key_head */
     uint8_t key_head, key_count;
     FwGamePlayer player[FW_ARCADE_PLAYERS];
@@ -82,7 +131,25 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s);
  * Breakout "score":120,"lives":3,"level":1, Tetris "score":..,"lines":..,
  * "level":.., Snake "score":..,"length":.., Prince "hp":..,"time":..,
  * "room":..,"won":.., Pac-Man "score":..,"lives":..,"level":..;
+ * "room":..,"won":.., Invaders "score":..,"lives":..,"level":..;
  * "game":"none" when off. Returns
+ * "room":..,"won":..; Frogger "score":..,"lives":..,"level":..,
+ * "time":..,"homes":..; "game":"none" when off. Returns
+ * "room":..,"won":.., Asteroids "score":..,"lives":..,"level":..;
+ * "room":..,"won":.., Bomberman "score":[2,1],"round":..,"cpu":..;
+ * "game":"none" when off. Returns
+ * "room":..,"won":..; Sokoban "level":..,"levels":..,"moves":..,
+ * "pushes":..,"boxes":..,"on":..; 2048 "score":..,"best":..,"max":..,
+ * "won":..; "game":"none" when off. Returns
+ * "room":..,"won":.., Lode Runner "score":..,"lives":..,"level":..,
+ * "gold":..,"won":..; "game":"none" when off. Returns
+ * "room":..,"won":.., Centipede "score":..,"lives":..,"level":..;
+ * "room":..,"won":.., Minesweeper "mines":..,"flags":..,"revealed":..,
+ * "time":..,"difficulty":..,"won":.., Boulder Dash "score":..,
+ * "diamonds":..,"quota":..,"lives":..,"level":..,"time":..,"won":..;
+ * "game":"none" when off. Returns
+ * "room":..,"won":.., Missile "score":..,"wave":..,"cities":.., Galaga
+ * "score":..,"lives":..,"wave":..; "game":"none" when off. Returns
  * the full length (like snprintf). */
 size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap);
 
