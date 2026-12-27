@@ -44,16 +44,11 @@ void fw_dashboard_hint(uint32_t ms);
 bool fw_games_active(void);
 
 /* The game now on and its score, for the Home Assistant sensors
- * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"asteroids"/"none", score
- * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"sokoban"/"2048"/"none", score
- * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"lode"/"none", score
- * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"centipede"/"none", score
- * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"minesweeper"/"boulder"/"none", score
- * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"missile"/"galaga"/"none",
- * score
- * "3-5" for Pong, the points otherwise, "" when no game is on. */
- * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/"bomberman"/"none",
- * score "3-5" for Pong and Bomberman, the points otherwise, "" when no game is on. */
+ * (ha_mqtt.h): game is "pong"/"breakout"/"tetris"/"snake"/"masmorra"/
+ * "pacman"/"invaders"/"frogger"/"asteroids"/"bomberman"/"sokoban"/"2048"/
+ * "lode"/"centipede"/"minesweeper"/"boulder"/"missile"/"galaga"/"none",
+ * score "3-5" for Pong and Bomberman, the points otherwise, "" when no
+ * game is on. */
 void fw_games_status(char *game, size_t game_cap, char *score, size_t score_cap);
 
 /* Panel task: runs the game ticks due by now_ms and draws the game. Returns
