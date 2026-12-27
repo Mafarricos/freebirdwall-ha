@@ -62,6 +62,13 @@ static void test_backoff(void) {
     assert(fw_mqtt_backoff_ms(5) == 160000);
     assert(fw_mqtt_backoff_ms(6) == 300000);    /* ceiling */
     assert(fw_mqtt_backoff_ms(1000) == 300000);
+    /* Backoff reset is earned only by a stable connection: a
+     * connect-then-die loop must keep growing the delay. */
+    assert(!fw_mqtt_connection_stable(0, 1000000));
+    assert(!fw_mqtt_connection_stable(1000, 1000));
+    assert(!fw_mqtt_connection_stable(1000, 1000 + FW_MQTT_STABLE_MS - 1));
+    assert(fw_mqtt_connection_stable(1000, 1000 + FW_MQTT_STABLE_MS));
+    assert(fw_mqtt_connection_stable(0xfffff000u, 0xfffff000u + FW_MQTT_STABLE_MS)); /* wrap */
 }
 
 static void test_discovery(void) {
