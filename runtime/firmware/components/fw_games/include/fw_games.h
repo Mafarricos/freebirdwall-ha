@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Prince of Persia, Sokoban and 2048 for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -26,8 +26,10 @@ typedef enum {
     FW_KEY_RIGHT,
     FW_KEY_UP,
     FW_KEY_DOWN,
-    FW_KEY_ROTATE,      /* Tetris: turn the piece (UP does the same) */
+    FW_KEY_ROTATE,      /* Tetris: turn the piece (UP does the same); Sokoban: next level */
     FW_KEY_DROP,        /* Tetris: hard drop */
+    FW_KEY_UNDO,        /* Sokoban: take back the last move */
+    FW_KEY_RESTART,     /* Sokoban / 2048: start the level / game again */
 } FwGameKey;
 
 /* One player's controls, as a phone sends them: hold a direction, or drag
@@ -253,6 +255,90 @@ void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
  * Out of range is '.' (rooms connect sideways; the pit falls out below).
  * Exposed for tests. */
 char fw_masmorra_tile(int room, int col, int row);
+
+/* ------------------------------------------------------------ Sokoban */
+
+/* Push every crate onto a target. Six hand-made levels (written for this
+ * project), at most 16x8 cells of 7 px under an 8 px HUD strip, centred on
+ * the panel. Undo takes back up to FW_SOKOBAN_HISTORY moves (the oldest
+ * fall off); restart resets the level; clearing a level moves to the next
+ * after a short banner, and clearing the last wins. A crate wedged in a
+ * corner off its target is drawn red (undo or restart). No allocation:
+ * walls and targets are bit rows, crates a small array. */
+#define FW_SOKOBAN_LEVELS 6
+#define FW_SOKOBAN_COLS 16
+#define FW_SOKOBAN_ROWS 8
+#define FW_SOKOBAN_CELL 7
+#define FW_SOKOBAN_TOP 8            /* HUD strip, panel px */
+#define FW_SOKOBAN_BOXES 8
+#define FW_SOKOBAN_HISTORY 256
+
+typedef struct {
+    int width, height;
+    FwGamePhase phase;              /* READY: level-clear banner; OVER: all levels done */
+    int level;                      /* 0..FW_SOKOBAN_LEVELS-1 */
+    int cols, rows;                 /* this level's size, in cells */
+    uint16_t wall[FW_SOKOBAN_ROWS];     /* bit c = wall at column c */
+    uint16_t target[FW_SOKOBAN_ROWS];   /* bit c = target at column c */
+    uint8_t box[FW_SOKOBAN_BOXES][2];   /* crate (col, row) */
+    int boxes, on_target;
+    int px, py;                     /* player cell */
+    int8_t facing_x, facing_y;
+    int moves, pushes;              /* this level */
+    int total_moves, total_pushes;  /* cleared levels, for the win screen */
+    uint8_t history[FW_SOKOBAN_HISTORY]; /* move dir 0..3, +4 when it pushed */
+    int history_count;
+    int wait;                       /* READY: ticks of banner left */
+    uint32_t ticks;
+} FwSokoban;
+
+void fw_sokoban_init(FwSokoban *g, int width, int height, uint32_t seed);
+void fw_sokoban_tick(FwSokoban *g, const FwGameInput *in);  /* uses p[0].key / action */
+void fw_sokoban_draw(const FwSokoban *g, const FwSurface *s);
+/* Load a level directly (tests; also the next-level and restart path). */
+void fw_sokoban_load(FwSokoban *g, int level);
+/* Is there a crate / wall / target at this cell? Exposed for tests. */
+bool fw_sokoban_box_at(const FwSokoban *g, int col, int row);
+bool fw_sokoban_wall_at(const FwSokoban *g, int col, int row);
+bool fw_sokoban_target_at(const FwSokoban *g, int col, int row);
+/* A crate in a corner off its target can never move again. */
+bool fw_sokoban_stuck(const FwSokoban *g);
+
+/* ------------------------------------------------------------ 2048 */
+
+/* Slide the 4x4 grid; equal tiles merge once per move and score their new
+ * value; a 2 (90%) or 4 (10%) spawns after every move that changed the
+ * board. The board is 64x64 on the left (16 px tiles, the value in a tiny
+ * 3x5 font, "32K" past 8192), score / best / biggest tile on the right.
+ * Reaching 2048 sets won and play carries on; no slide left is game over.
+ * best is the session record: restart keeps it, and the arcade hands it
+ * back in when the game is started again. No allocation. */
+#define FW_2048_SIZE 4
+#define FW_2048_CELL 16
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;              /* PLAYING, or OVER when no slide is left */
+    uint8_t cell[FW_2048_SIZE][FW_2048_SIZE]; /* [row][col] exponent: 0 empty, 1 = 2, 11 = 2048 */
+    uint32_t score, best;           /* best: session record, kept over restarts */
+    int max_exp;                    /* biggest tile this game, as an exponent */
+    bool won;                       /* a 2048 tile has been made this game */
+    int won_wait;                   /* ticks the 2048! banner stays up */
+    int moves;
+    uint16_t flash;                 /* bit r*4+c: tile merged or spawned last move */
+    int anim;                       /* ticks the flash stays */
+    uint32_t ticks;
+} Fw2048;
+
+void fw_2048_init(Fw2048 *g, int width, int height, uint32_t seed);
+void fw_2048_tick(Fw2048 *g, const FwGameInput *in);        /* uses p[0].key / action */
+void fw_2048_draw(const Fw2048 *g, const FwSurface *s);
+/* Slide in a direction (-1/0/1 each, one axis): true when the board
+ * changed (and a tile spawned). Exposed for tests. */
+bool fw_2048_slide(Fw2048 *g, int dx, int dy);
+/* Any slide left? Exposed for tests. */
+bool fw_2048_can_move(const Fw2048 *g);
 #ifdef __cplusplus
 }
 #endif
