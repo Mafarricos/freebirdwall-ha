@@ -24,6 +24,7 @@
 #include "fw_schedule.h"
 #include "community.h"
 #include "fw_canvas.h"
+#include "fw_rickroll.h"
 #include "fw_weather.h"
 #include "weather.h"
 #include "ha_client.h"
@@ -745,13 +746,15 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
 
 /* No flights: rotate the quiet groups the owner switched on
  * (owned_config.quiet_*): HA boards (each active board one dwell), YouTube,
- * Matrix rain, Clock, Weather, Text message, Dots. None on = Blank.
+ * Matrix rain, Clock, Weather, Text message, Dots, Rickroll (original
+ * procedural dancer, fw_rickroll.h). None on = Blank.
  * Settings stored before quiet_* existed default to HA + YouTube, which is
  * what the wall did before (fw_quiet_defaults). */
 int s_quiet_group = -1;          /* FW_QUIET_* on screen, -1 = none/blank */
 int s_quiet_board = -1;          /* HA/YouTube board on screen */
 int s_quiet_ha_left = 0;         /* HA boards still to show this pass */
 uint32_t s_quiet_until, s_quiet_drawn_ok, s_quiet_anim_at;
+uint32_t s_rickroll_since;       /* when the Rickroll group started */
 
 uint32_t quiet_rng_state = 0x9e3779b9u;
 uint32_t quiet_rng(){ quiet_rng_state ^= quiet_rng_state << 13; quiet_rng_state ^= quiet_rng_state >> 17;
@@ -814,6 +817,13 @@ void quiet_text_draw(const FwSurface *s, uint32_t now){
     });
 }
 
+/* Rickroll: redraw the procedural dancer at 8 fps while it shows. */
+void rickroll_draw(const FwSurface *s, uint32_t now){
+    draw_atomic(s, [&](const FwSurface *dst){
+        fw_rickroll_draw(dst, fw_rickroll_frame_at(now - s_rickroll_since));
+    });
+}
+
 bool quiet_group_ready(int g, uint32_t now){
     switch (g) {
     case FW_QUIET_HA:
@@ -851,6 +861,8 @@ bool quiet_group_draw(const FwSurface *s, int g, uint32_t now){
     case FW_QUIET_CLOCK: clock_enter(s); return true;
     case FW_QUIET_WEATHER: return weather_screen(s, true, false, true);
     case FW_QUIET_TEXT: quiet_text_draw(s, now); s_quiet_anim_at = now; return true;
+    case FW_QUIET_RICKROLL:
+        s_rickroll_since = now; s_quiet_anim_at = now; rickroll_draw(s, now); return true;
     case FW_QUIET_DOTS:
         draw_atomic(s, [&](const FwSurface *dst){
             fw_clear(dst);
@@ -917,6 +929,9 @@ void live_empty(const FwSurface *s, bool enter){
         break;
     case FW_QUIET_MATRIX:
         if (now - s_quiet_anim_at >= 90) { matrix_draw(s, false); s_quiet_anim_at = now; }
+        break;
+    case FW_QUIET_RICKROLL:
+        if (now - s_quiet_anim_at >= FW_RICKROLL_FRAME_MS) { rickroll_draw(s, now); s_quiet_anim_at = now; }
         break;
     case FW_QUIET_CLOCK: clock_refresh(s); break;
     case FW_QUIET_WEATHER:

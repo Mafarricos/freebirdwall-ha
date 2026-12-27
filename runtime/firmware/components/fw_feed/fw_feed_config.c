@@ -279,7 +279,8 @@ bool fw_feed_display(const char *config_json, FwFeedDisplay *out){
              * stored, the stored set is the whole truth (all off = Blank) */
             static const char *const keys[FW_QUIET_COUNT] = {
                 "quiet_ha", "quiet_youtube", "quiet_matrix", "quiet_clock",
-                "quiet_weather", "quiet_show_text", "quiet_dots"};
+                "quiet_weather", "quiet_show_text", "quiet_dots",
+                "quiet_rickroll"};
             const cJSON *oc = item(root, "owned_config");
             bool any = false;
             for (int i = 0; i < FW_QUIET_COUNT; ++i) any = any || cJSON_IsBool(item(oc, keys[i]));

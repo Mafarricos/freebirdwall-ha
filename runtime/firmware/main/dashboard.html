@@ -305,7 +305,8 @@ function holdDefault(){var v=get(st.work,'display_config.flight_display_speed');
 /* Quiet sky: checkbox groups rotated when no flights are nearby.
  * None stored yet = HA + YouTube on, the behaviour before quiet_* existed. */
 var QUIET=[['quiet_ha','Home Assistant'],['quiet_youtube','YouTube'],['quiet_matrix','Matrix'],
- ['quiet_clock','Clock'],['quiet_weather','Weather'],['quiet_show_text','Text'],['quiet_dots','Dots']];
+ ['quiet_rickroll','Rickroll'],['quiet_clock','Clock'],['quiet_weather','Weather'],
+ ['quiet_show_text','Text'],['quiet_dots','Dots']];
 function quietOn(k){var any=QUIET.some(function(o){return typeof get(st.work,'owned_config.'+o[0])==='boolean'});
  if(!any)return k==='quiet_ha'||k==='quiet_youtube';
  return !!get(st.work,'owned_config.'+k)}
@@ -1608,7 +1609,8 @@ function wire(root){
    changed();if(t==='boolean')render();else if(/\.(name|label)$/.test(el.dataset.bind))heading(el,v||'')})});
  $$('[data-quiet-check]',root).forEach(function(el){el.onchange=function(){
   /* First tick stores the whole set, so the defaults become explicit. */
-  QUIET.forEach(function(o){set(st.work,'owned_config.'+o[0],quietOn(o[0]))});
+  var cur=QUIET.map(function(o){return quietOn(o[0])});
+  QUIET.forEach(function(o,i){set(st.work,'owned_config.'+o[0],cur[i])});
   set(st.work,'owned_config.'+el.dataset.quietCheck,el.checked);
   changed();render()}});
  $$('[data-slot]',root).forEach(function(el){el.onchange=function(){var lay=val('display_config.layout_template','DEFAULT'),
