@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia and Pac-Man
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All six are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -105,10 +105,46 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Pac-Man (`fw_pacman.c`)
+
+The classic maze chase, named and drawn after the original at the
+owner's request for his own wall; the maze and sprites are drawn for
+this project — no original game assets or level layout are copied.
+
+- A 32×14 maze of 4 px cells under an 8 px HUD strip (score, level,
+  lives as little Pac-Men) fills the panel: 178 dots, four blinking
+  power pellets in the corners, a side tunnel (ghosts crawl through
+  it), and a ghost house with a pink door in the middle. Walls are
+  dark blue blocks with bright edges where they meet a corridor.
+- The four ghosts keep their classic personalities — the red chaser
+  heads straight at Pac-Man, the pink ambusher aims four cells ahead
+  of him, the cyan flanker mirrors the chaser through the point two
+  cells ahead, and the orange shy one chases from afar but peels off
+  to its corner up close — with scatter/chase waves (they reverse on
+  each change; frightened time pauses the waves) and the chaser
+  quickening, and ignoring scatter, when 20 dots are left. They leave
+  the house staggered (ambusher at once, flanker after 2 s, shy after
+  5 s, sooner on later levels) and never reverse except on a wave
+  change or a power pellet.
+- A power pellet scores 50 and turns the ghosts blue for 7 s (less on
+  later levels, flashing white at the end): eating them scores
+  200/400/800/1600 in a chain, and their eyes find the shortest way
+  home — a 448-byte distance table in flash, so no search or scratch
+  buffer at run time — then they revive and come back out.
+- Dots score 10; a bonus fruit appears below the house at 70 and 140
+  dots for 9 s, worth 100×level (max 1000). Three lives, an extra at
+  10000; death keeps the dots eaten. Clearing the maze starts the
+  next level: Pac-Man and the ghosts quicken a little each level (the
+  ghosts stay a shade slower) and the frightened time shrinks.
+- Controls are a big held D-pad on the phone page (the held-button
+  mask, like Prince): the direction is buffered and taken at the next
+  junction that allows it, reversing is instant, and arrow keys work
+  too. State is one 208-byte struct; nothing allocates.
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all six
   games (plus Pong's 2nd-player join) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
@@ -118,13 +154,14 @@ prototype so nothing on the wire changes.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
   left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
+  drop, Drop; Snake and Pac-Man: a big D-pad; arrow keys and space work too), Serve / Drop /
   Restart, hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G c` start Pong / Breakout / Tetris / Snake /
+  Prince of Persia / Pac-Man, `X` end, `B <0..63>` the held-button mask
+  (Prince, and Pac-Man's D-pad), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -169,7 +206,19 @@ play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
 door, timeout, death, a 20 000-tick determinism soak, drawing every room,
 the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
-scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
+scripted player that finishes the whole dungeon. `tests/test_pacman.c`:
+maze symmetry, dot count, every dot reachable with no dead ends,
+movement, buffered turns, instant reverse, walls and the tunnel wrap,
+power pellets (frightened, ghosts turn tail, the 200/400 chain),
+death keeping the dots, game over and restart, staggered house
+release, each ghost's personality and scatter corner staged at an
+intersection, wave changes reversing the ghosts and pausing while
+frightened, eyes finding home from every corner and the tunnel, level
+clear, fruit at 70 dots, the extra life, drawing (frightened, eyes,
+fruit, dying, game over), a 30 000-tick random soak with invariants
+(nobody inside a wall, dot count consistent) replayed deterministically,
+and the arcade wiring (`G c`, D-pad mask, key queue, status JSON).
+`tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it
