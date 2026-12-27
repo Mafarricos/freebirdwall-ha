@@ -183,6 +183,23 @@ static void test_state(void) {
 
     char tiny[64];
     assert(fw_mqtt_state_json(&s, tiny, sizeof tiny) == -1);
+
+    /* Diagnostics jitter alone is not a change: the hash copy zeroes
+     * uptime/RSSI/free heap, so two states differing only there hash
+     * the same document and do not republish (ha_mqtt.h). */
+    FwMqttState a = s, b = s;
+    char ja[1024], jb[1024];
+    b.uptime_min += 5;
+    b.wifi_rssi = -71;
+    b.free_heap_kib = 12;
+    fw_mqtt_state_for_hash(&a);
+    fw_mqtt_state_for_hash(&b);
+    assert(fw_mqtt_state_json(&a, ja, sizeof ja) > 0);
+    assert(fw_mqtt_state_json(&b, jb, sizeof jb) > 0);
+    assert(!strcmp(ja, jb));
+    b.brightness = 16;                  /* a real change still differs */
+    assert(fw_mqtt_state_json(&b, jb, sizeof jb) > 0);
+    assert(strcmp(ja, jb));
 }
 
 static void test_commands(void) {

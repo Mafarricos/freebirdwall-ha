@@ -15,7 +15,11 @@
  *  - free memory stayed under FW_NET_WATCH_HEAP_LOW, or its largest block
  *    under FW_NET_WATCH_BLOCK_LOW (too small for one Wi-Fi frame: the wall
  *    that went deaf had 6 KiB free in pieces of at most 1.3 KiB), for
- *    FW_NET_WATCH_HEAP_MS.
+ *    FW_NET_WATCH_HEAP_MS, and the router has not answered a ping in that
+ *    time either (or never answers pings at all). A wall that still
+ *    answers pings is not deaf, however fragmented its heap looks during
+ *    a game or a dashboard load: restarting it then is a false alarm,
+ *    and the silence rule above still catches the real case.
  * Without Wi-Fi it never asks: the link's own join / reconnect rules own that
  * case, and a restart there could start setup mode. */
 #include <stdbool.h>
@@ -62,7 +66,9 @@ static inline FwNetVerdict fw_net_watch_check(FwNetWatch *w, uint32_t now, bool 
         w->low = true;
         w->low_since = now;
     }
-    if (w->low && now - w->low_since >= FW_NET_WATCH_HEAP_MS) return FW_NET_HEAP_EXHAUSTED;
+    if (w->low && now - w->low_since >= FW_NET_WATCH_HEAP_MS &&
+        (!w->replied || now - w->reply_at >= FW_NET_WATCH_HEAP_MS))
+        return FW_NET_HEAP_EXHAUSTED;
     if (w->replied && now - w->reply_at >= FW_NET_WATCH_SILENT_MS) return FW_NET_ROUTER_SILENT;
     return FW_NET_OK;
 }

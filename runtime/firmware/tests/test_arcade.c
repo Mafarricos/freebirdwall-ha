@@ -236,7 +236,23 @@ static void test_canvas(void){
     }
 }
 
+static void test_shared_state_slot(void){
+    /* The eighteen game states share one union slot (fw_arcade.h): the
+     * session struct stays near the largest single game instead of the
+     * sum, and switching games re-initialises cleanly while the 2048
+     * session record (outside the union) survives. */
+    CHECK(sizeof(FwArcade) <= 2560);
+    fw_arcade_init(&A, 128, 64, 5);
+    CHECK(fw_arcade_join(&A, 0) == 0);
+    A.best_2048 = 1234;
+    CHECK(msg(0, "G l", 0) && A.game == FW_ARCADE_LODE && A.lode.lives == FW_LODE_LIVES);
+    CHECK(msg(0, "G 2", 10) && A.game == FW_ARCADE_2048 && A.game2048.best == 1234);
+    CHECK(msg(0, "G p", 20) && A.game == FW_ARCADE_PONG && A.pong.score[0] == 0);
+    CHECK(A.best_2048 == 1234);
+}
+
 int main(void){
+    test_shared_state_slot();
     test_slots_and_messages();
     test_pong_session();
     test_breakout_session();

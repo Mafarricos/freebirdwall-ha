@@ -162,8 +162,9 @@ Sensors (wall → HA):
 - One retained state document, `flightwall/flightwall_<mac>/state`;
   every entity reads its value from it with a `value_template`, so one
   publish updates the whole device. Published on change (checked every
-  500 ms, so screen/game/flight changes show promptly), after every
-  command, and at least every minute.
+  500 ms, so screen/game/flight changes show promptly; the jittery
+  diagnostics — uptime, RSSI, free heap — do not count as a change),
+  after every command, and at least every minute.
 - Commands: `flightwall/flightwall_<mac>/set/<key>` (`ON`/`OFF`, a
   number, the dwell seconds, or the message). Invalid commands change
   nothing.
