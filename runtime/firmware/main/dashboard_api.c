@@ -24,6 +24,8 @@
 #include "memory_probe.h"
 #include "owner_alias.h"
 #include "owner_descriptor.h"
+#include "owner_pack.h"
+#include "esp_netif.h"
 #include "settings_store.h"
 #include "stats.h"
 #include "fw_analytics.h"
@@ -75,6 +77,25 @@ static char *body(httpd_req_t *req){
     return b;
 }
 
+/* The paired browser's key only (not the device key the desk uses):
+ * for routes that hand the device key itself back, so holding the
+ * device key alone never mints a copy of it. */
+static bool browser_signed_in(httpd_req_t *req){
+    char auth[80];
+    bool ok;
+    if (httpd_req_get_hdr_value_len(req, "Authorization") != 71 ||
+        httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof auth) != ESP_OK ||
+        strncmp(auth, "Bearer ", 7))
+        return false;
+    {
+        FwPair *p = fw_store_pair_lock();
+        ok = p && fw_pair_check(p, auth + 7);
+        fw_store_pair_unlock(false);
+    }
+    memset(auth, 0, sizeof auth);
+    return ok;
+}
+
 /* The browser's key, or the device key (desk). */
 static bool signed_in(httpd_req_t *req){
     static const char hex[] = "0123456789abcdef";
@@ -102,6 +123,12 @@ static bool signed_in(httpd_req_t *req){
     }
     memset(auth, 0, sizeof auth);
     return ok;
+}
+
+static bool gate_browser(httpd_req_t *req){
+    if (browser_signed_in(req)) return true;
+    error(req, "401 Unauthorized", "sign in on the dashboard first");
+    return false;
 }
 
 static bool gate(httpd_req_t *req){
@@ -932,25 +959,100 @@ static esp_err_t ha_post(httpd_req_t *req){
     return reply(req, "200 OK", "{\"ok\":true}");
 }
 
+/* The desk's device.json ({ip, token}) for the running firmware,
+ * so a wall keyed by a Wi-Fi upload (below) can hand its owner the
+ * file the USB installer would have offered. Browser sign-in only:
+ * the token is the device key, and the desk Bearer must not be able
+ * to fetch a copy of itself. Never logged. */
+static esp_err_t device_json_get(httpd_req_t *req){
+    static const char hex[] = "0123456789abcdef";
+    uint8_t key[32];
+    char token[65], body[160];
+    esp_netif_ip_info_t ip;
+    esp_netif_t *sta;
+    if (!gate_browser(req)) return ESP_OK;
+    if (!fw_owner_descriptor_keyed())
+        return error(req, "409 Conflict", "this firmware has no device key yet");
+    sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (!sta || esp_netif_get_ip_info(sta, &ip) != ESP_OK || !ip.ip.addr)
+        return error(req, "503 Service Unavailable", "no address yet; try again");
+    fw_owner_descriptor_key(key);
+    for (int i = 0; i < 32; ++i) {
+        token[2 * i] = hex[key[i] >> 4];
+        token[2 * i + 1] = hex[key[i] & 15];
+    }
+    token[64] = 0;
+    memset(key, 0, sizeof key);
+    snprintf(body, sizeof body, "{\"ip\":\"" IPSTR "\",\"token\":\"%s\"}", IP2STR(&ip.ip), token);
+    memset(token, 0, sizeof token);
+    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"device.json\"");
+    return reply(req, "200 OK", body);
+}
+
 /* Manual Wi-Fi update (Update Wi-Fi tab): raw .bin body streamed into
  * the free slot. Signed-in only, like every other settings route: an
  * unauthenticated LAN upload would let anyone replace the firmware.
  * esp_ota_end validates the image; the new image boots pending and a
  * keepable build self-confirms once healthy, else the bootloader
- * rolls back. An image without the device key in its descriptor
- * (public build) loses signed OTA/desk until the USB installer
- * re-keys it; the tab says so. */
+ * rolls back.
+ *
+ * A public build's empty descriptor is packed on the way in, the
+ * same owner_pack streaming the signed OTA uses: the tab sends the
+ * descriptor offset it found in X-Descriptor-Offset, and the packer
+ * validates those bytes itself, so the offset is never trusted.
+ * The key injected is this wall's current one, or a fresh random
+ * one when the running firmware has none -- that is how a wall that
+ * was only ever updated over Wi-Fi gains a device key (and signed
+ * OTA/desk) without opening it for the USB installer. The key is
+ * never logged and never in the reply; after the reboot the owner
+ * fetches it from /api/device-json. An image that arrives already
+ * keyed (no offset header) is written as it came. */
+static int ota_pack_out(void *user, const unsigned char *bytes, size_t n){
+    return esp_ota_write(*(esp_ota_handle_t *)user, bytes, n) == ESP_OK ? 0 : 1;
+}
 static esp_err_t ota_upload_post(httpd_req_t *req){
     if (!gate(req)) return ESP_OK;
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     if (!part) return error(req, "500 Internal Server Error", "no ota partition");
     if (req->content_len <= 0 || (uint32_t)req->content_len > part->size)
         return error(req, "400 Bad Request", "bad image size");
+    /* Pack mode when the tab found an empty descriptor to fill. */
+    OwnerPack *pack = NULL;
+    {
+        char v[16], *end;
+        if (httpd_req_get_hdr_value_str(req, "X-Descriptor-Offset", v, sizeof v) == ESP_OK) {
+            unsigned long at = strtoul(v, &end, 10);
+            uint8_t key[32], any = 0;
+            if (end == v || *end || at > (unsigned long)req->content_len)
+                return error(req, "400 Bad Request", "bad descriptor offset");
+            pack = (OwnerPack *)malloc(sizeof *pack);
+            if (!pack) return error(req, "500 Internal Server Error", "oom");
+            fw_owner_descriptor_key(key);
+            for (int i = 0; i < 32; ++i) any |= key[i];
+            while (!any) {   /* first key this wall ever has */
+                esp_fill_random(key, sizeof key);
+                for (int i = 0; i < 32; ++i) any |= key[i];
+            }
+            if (owner_pack_start(pack, (uint32_t)req->content_len, (uint32_t)at, key) != OP_OK) {
+                memset(key, 0, sizeof key);
+                memset(pack, 0, sizeof *pack);
+                free(pack);
+                return error(req, "400 Bad Request", "bad descriptor offset");
+            }
+            memset(key, 0, sizeof key);
+        }
+    }
     esp_ota_handle_t h = 0;
-    if (esp_ota_begin(part, (size_t)req->content_len, &h) != ESP_OK)
+    if (esp_ota_begin(part, (size_t)req->content_len, &h) != ESP_OK) {
+        if (pack) { memset(pack, 0, sizeof *pack); free(pack); }
         return error(req, "500 Internal Server Error", "ota begin failed");
+    }
     char *buf = (char *)malloc(4096);
-    if (!buf) { esp_ota_abort(h); return error(req, "500 Internal Server Error", "oom"); }
+    if (!buf) {
+        esp_ota_abort(h);
+        if (pack) { memset(pack, 0, sizeof *pack); free(pack); }
+        return error(req, "500 Internal Server Error", "oom");
+    }
     int rem = req->content_len, idle = 0;
     bool ok = true;
     while (rem > 0) {
@@ -958,10 +1060,16 @@ static esp_err_t ota_upload_post(httpd_req_t *req){
         if (r == HTTPD_SOCK_ERR_TIMEOUT && ++idle <= 6) continue;
         if (r <= 0) { ok = false; break; }
         idle = 0;
-        if (esp_ota_write(h, buf, r) != ESP_OK) { ok = false; break; }
+        if (pack ? owner_pack_feed(pack, (const unsigned char *)buf, (size_t)r, ota_pack_out, &h) != OP_OK
+                 : esp_ota_write(h, buf, r) != ESP_OK) { ok = false; break; }
         rem -= r;
     }
+    if (ok && pack) {
+        unsigned char raw[32], packed[32];
+        ok = owner_pack_finish(pack, ota_pack_out, &h, raw, packed) == OP_OK;
+    }
     free(buf);
+    if (pack) { memset(pack, 0, sizeof *pack); free(pack); }
     if (!ok) {
         esp_ota_abort(h);
         return error(req, "400 Bad Request", "ota failed");
@@ -978,6 +1086,7 @@ static esp_err_t ota_upload_post(httpd_req_t *req){
 void fw_dashboard_api_register(httpd_handle_t h){
     static const httpd_uri_t routes[] = {
         {.uri = "/api/ota", .method = HTTP_POST, .handler = ota_upload_post},
+        {.uri = "/api/device-json", .method = HTTP_GET, .handler = device_json_get},
         {.uri = "/api/session", .method = HTTP_GET, .handler = session_get},
         {.uri = "/api/pair/start", .method = HTTP_POST, .handler = pair_start},
         {.uri = "/api/pair/finish", .method = HTTP_POST, .handler = pair_finish},
