@@ -193,6 +193,14 @@ TESTS = {
         'sources': [HERE / 'test_quiet.c'],
         'includes': [FIRMWARE / 'components/fw_feed/include'],
     },
+    'test_rickroll': {
+        'sources': [HERE / 'test_rickroll.c',
+                    FIRMWARE / 'components/fw_text/fw_text.c',
+                    FIRMWARE / 'components/fw_text/font5x7.c',
+                    FIRMWARE / 'components/fw_text/vendor_charmap.c'],
+        'includes': [FIRMWARE / 'components/fw_screens/include',
+                     FIRMWARE / 'components/fw_text/include'],
+    },
     'test_net_watch': {
         'sources': [HERE / 'test_net_watch.c'],
         'includes': [FIRMWARE / 'main'],

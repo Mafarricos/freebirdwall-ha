@@ -4,6 +4,7 @@
 #include <string.h>
 #include "../main/ha_format.h"
 #include "../main/ha_config.h"
+#include "../components/fw_feed/include/fw_quiet.h"
 
 static void value(const char *state, const char *unit, const char *want) {
     char out[24];
@@ -108,6 +109,22 @@ int main(void) {
     char small[5];
     fw_ha_copy_text(small, sizeof small, "abc\xc3\xa9x");
     assert(strlen(small) == 3 && !strcmp(small, "abc"));
+    /* Quiet-sky migration/rotation, incl. Rickroll (default off): settings
+     * stored before quiet_* keep HA + YouTube; a set stored before
+     * quiet_rickroll existed keeps Rickroll off; ticking only Rickroll
+     * rotates to itself. Frame rendering is in tests/test_rickroll.c. */
+    {
+        FwQuiet q; bool ready[FW_QUIET_COUNT];
+        for (int i = 0; i < FW_QUIET_COUNT; ++i) ready[i] = true;
+        fw_quiet_defaults(&q);
+        assert(q.on[FW_QUIET_HA] && q.on[FW_QUIET_YOUTUBE] && !q.on[FW_QUIET_RICKROLL]);
+        assert(fw_quiet_next(&q, ready, -1) == FW_QUIET_HA);
+        for (int i = 0; i < FW_QUIET_COUNT; ++i) q.on[i] = i != FW_QUIET_RICKROLL;
+        assert(fw_quiet_next(&q, ready, FW_QUIET_DOTS) == FW_QUIET_HA);
+        for (int i = 0; i < FW_QUIET_COUNT; ++i) q.on[i] = i == FW_QUIET_RICKROLL;
+        assert(fw_quiet_next(&q, ready, -1) == FW_QUIET_RICKROLL);
+        assert(fw_quiet_next(&q, ready, FW_QUIET_RICKROLL) == FW_QUIET_RICKROLL);
+    }
     puts("test_ha_format ok");
     return 0;
 }
