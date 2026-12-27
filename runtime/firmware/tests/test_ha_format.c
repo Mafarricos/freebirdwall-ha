@@ -5,6 +5,10 @@
 #include "../main/ha_format.h"
 #include "../main/ha_config.h"
 #include "../components/fw_feed/include/fw_quiet.h"
+/* CI runs this binary (ci.yml host-tests); the build-id checks ride along
+ * until the workflow can name test_build_id itself. */
+#define FW_TEST_BUILD_ID_NO_MAIN
+#include "test_build_id.c"
 
 static void value(const char *state, const char *unit, const char *want) {
     char out[24];
@@ -125,6 +129,7 @@ int main(void) {
         assert(fw_quiet_next(&q, ready, -1) == FW_QUIET_RICKROLL);
         assert(fw_quiet_next(&q, ready, FW_QUIET_RICKROLL) == FW_QUIET_RICKROLL);
     }
+    assert(!fw_test_build_id());
     puts("test_ha_format ok");
     return 0;
 }

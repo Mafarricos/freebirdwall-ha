@@ -189,6 +189,10 @@ TESTS = {
         'sources': [HERE / 'test_ha_format.c'],
         'includes': [FIRMWARE / 'main'],
     },
+    'test_build_id': {
+        'sources': [HERE / 'test_build_id.c'],
+        'includes': [FIRMWARE / 'main'],
+    },
     'test_quiet': {
         'sources': [HERE / 'test_quiet.c'],
         'includes': [FIRMWARE / 'components/fw_feed/include'],
@@ -200,6 +204,10 @@ TESTS = {
                     FIRMWARE / 'components/fw_text/vendor_charmap.c'],
         'includes': [FIRMWARE / 'components/fw_screens/include',
                      FIRMWARE / 'components/fw_text/include'],
+    },
+    'test_ha_mqtt': {
+        'sources': [HERE / 'test_ha_mqtt.c'],
+        'includes': [FIRMWARE / 'main'],
     },
     'test_net_watch': {
         'sources': [HERE / 'test_net_watch.c'],
