@@ -193,6 +193,10 @@ TESTS = {
         'sources': [HERE / 'test_quiet.c'],
         'includes': [FIRMWARE / 'components/fw_feed/include'],
     },
+    'test_ha_mqtt': {
+        'sources': [HERE / 'test_ha_mqtt.c'],
+        'includes': [FIRMWARE / 'main'],
+    },
     'test_net_watch': {
         'sources': [HERE / 'test_net_watch.c'],
         'includes': [FIRMWARE / 'main'],

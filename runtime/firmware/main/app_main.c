@@ -44,6 +44,7 @@
 #include "owner_descriptor.h"
 #include "display.h"
 #include "ha_client.h"
+#include "ha_mqtt_client.h"
 #include "setup_server.h"
 #include "wifi_link.h"
 #include "games_server.h"
@@ -207,6 +208,7 @@ void app_main(void){
             fw_stats_init();    /* flight stats in memory (ANALYTICS.md) */
             fw_feed_start();    /* live flights from the vendor feed (FEED.md) */
             fw_ha_client_start();   /* Home Assistant boards (HA.md); online only, never in safe mode */
+            fw_ha_mqtt_start();     /* the wall as an HA device (HA.md); off until configured on the dashboard */
             if(!sync_clock()){
                 fw_mem_report("clock_unsynced",NULL);
             }else{
