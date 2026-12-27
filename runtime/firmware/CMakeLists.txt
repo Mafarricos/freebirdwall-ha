@@ -34,14 +34,68 @@ if(DEFINED ENV{FW_BUILD_ID} AND NOT "$ENV{FW_BUILD_ID}" STREQUAL "")
     endif()
     set(PROJECT_VER "$ENV{FW_BUILD_ID}")
 else()
-    execute_process(
-        COMMAND git -c safe.directory=* -C "${CMAKE_CURRENT_LIST_DIR}" rev-parse --short=7 HEAD
-        OUTPUT_VARIABLE fw_commit OUTPUT_STRIP_TRAILING_WHITESPACE
-        RESULT_VARIABLE fw_git_rc ERROR_QUIET)
+    # Do not rely on a git binary: in the CI/release container the rev-parse
+    # below failed silently and every published image fell back to version
+    # "1" (dashboard "Installed: 1 (built ...)", manifest version "1"), even
+    # though the dashboard and manifest code were correct. Take the commit
+    # from GITHUB_SHA when Actions provides it, else git, else read .git
+    # directly (detached HEAD holds the SHA; a branch HEAD names a ref file
+    # or a packed-refs entry).
+    set(fw_commit "")
+    if(DEFINED ENV{GITHUB_SHA} AND "$ENV{GITHUB_SHA}" MATCHES "^[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]+$")
+        string(SUBSTRING "$ENV{GITHUB_SHA}" 0 7 fw_commit)
+    endif()
+    if(fw_commit STREQUAL "")
+        execute_process(
+            COMMAND git -c safe.directory=* -C "${CMAKE_CURRENT_LIST_DIR}" rev-parse --short=7 HEAD
+            OUTPUT_VARIABLE fw_commit OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE fw_git_rc ERROR_QUIET)
+        if(NOT fw_git_rc EQUAL 0)
+            set(fw_commit "")
+        endif()
+    endif()
+    if(fw_commit STREQUAL "")
+        set(fw_git_dir "${CMAKE_CURRENT_LIST_DIR}/../../.git")
+        if(EXISTS "${fw_git_dir}" AND NOT IS_DIRECTORY "${fw_git_dir}")
+            file(READ "${fw_git_dir}" fw_git_file)
+            string(REGEX MATCH "gitdir: ([^\r\n]+)" _ "${fw_git_file}")
+            if(CMAKE_MATCH_1)
+                set(fw_git_dir "${CMAKE_MATCH_1}")
+                if(NOT IS_ABSOLUTE "${fw_git_dir}")
+                    set(fw_git_dir "${CMAKE_CURRENT_LIST_DIR}/../../${fw_git_dir}")
+                endif()
+            endif()
+        endif()
+        if(EXISTS "${fw_git_dir}/HEAD")
+            file(READ "${fw_git_dir}/HEAD" fw_head)
+            string(STRIP "${fw_head}" fw_head)
+            if(fw_head MATCHES "^[0-9a-f]+$")
+                string(SUBSTRING "${fw_head}" 0 7 fw_commit)
+            elseif(fw_head MATCHES "^ref: (.+)$")
+                set(fw_ref "${CMAKE_MATCH_1}")
+                if(EXISTS "${fw_git_dir}/${fw_ref}")
+                    file(READ "${fw_git_dir}/${fw_ref}" fw_sha)
+                    string(STRIP "${fw_sha}" fw_sha)
+                    string(SUBSTRING "${fw_sha}" 0 7 fw_commit)
+                elseif(EXISTS "${fw_git_dir}/packed-refs")
+                    file(STRINGS "${fw_git_dir}/packed-refs" fw_packed)
+                    foreach(fw_line IN LISTS fw_packed)
+                        if(fw_line MATCHES "^([0-9a-f]+) ${fw_ref}$")
+                            string(SUBSTRING "${CMAKE_MATCH_1}" 0 7 fw_commit)
+                        endif()
+                    endforeach()
+                endif()
+            endif()
+        endif()
+    endif()
     string(TIMESTAMP fw_now "%Y.%m.%d-%H%M")
     string(LENGTH "${fw_commit}" fw_commit_len)
-    if(fw_git_rc EQUAL 0 AND fw_commit_len EQUAL 7 AND fw_commit MATCHES "^[0-9a-f]+$")
+    if(fw_commit_len EQUAL 7 AND fw_commit MATCHES "^[0-9a-f]+$")
         set(PROJECT_VER "${fw_now}·${fw_commit}")
+    elseif(DEFINED ENV{GITHUB_ACTIONS} OR DEFINED ENV{CI})
+        # A CI/release image without a build id is the bug above: fail the
+        # build instead of publishing another anonymous version "1".
+        message(FATAL_ERROR "freebirdwall: no commit for the build id in CI; refusing to build version \"1\"")
     else()
         message(WARNING "freebirdwall: no git commit for the build id; app version falls back to \"1\"")
     endif()
