@@ -148,7 +148,8 @@ def pack(image: bytes, key: bytes):
 def app_description(image: bytes) -> dict:
     base = 24 + 8
     def text(offset, size):
-        return image[base + offset:base + offset + size].split(b'\0', 1)[0].decode('ascii', 'replace')
+        # UTF-8: the version is a build id with a middle dot (main/build_id.h).
+        return image[base + offset:base + offset + size].split(b'\0', 1)[0].decode('utf-8', 'replace')
     return {'version': text(16, 32), 'project_name': text(48, 32), 'compile_time': text(80, 16),
             'compile_date': text(96, 16), 'idf_ver': text(112, 32),
             'app_elf_sha256': image[base + 144:base + 176].hex()}
