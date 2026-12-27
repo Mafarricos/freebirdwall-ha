@@ -1753,7 +1753,7 @@ function haVal(k){return haData&&haData[k]!=null?String(haData[k]):''}
 function haChecked(k){return haData&&haData[k]?' checked':''}
 function viewHA(){
  var rows='';
- HA_BOARDS.forEach(function(b){for(var i=0;i<12;i++){var k=b[0]+(i<6?'':'2')+(i%6);
+ HA_BOARDS.forEach(function(b){for(var i=0;i<12;i++){var k=b[0]+(i<6?'':'2');
   rows+='<label>'+b[1]+' '+(i+1)+' <input id="'+k+'l'+(i%6)+'" size="5" maxlength="11" value="'+esc(haVal(k+'l'+(i%6)))+'"> '+
         '<input id="'+k+(i%6)+'" style="width:70%" value="'+esc(haVal(k+(i%6)))+'"></label>'}});
  return '<section class="card" style="margin:14px 0"><h2>Home Assistant</h2>'+

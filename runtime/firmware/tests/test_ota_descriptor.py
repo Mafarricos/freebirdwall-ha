@@ -40,6 +40,30 @@ two.set(new Uint8Array(image(500, 4096)).subarray(500, 544), 500);
 check(emptyDescriptorAt(two.buffer) === -1, 'two empty descriptors: refuse');
 check(emptyDescriptorAt(new Uint8Array(10).buffer) === -1, 'truncated image: refuse');
 check(emptyDescriptorAt(new ArrayBuffer(0)) === -1, 'empty file: refuse');
+// HA tab: every input id viewHA renders must be a key haKeys/API use,
+// and every entity key must be rendered exactly once. A duplicated
+// digit here once hid all 36 saved entities behind empty inputs.
+const boards = html.match(/var HA_BOARDS=[^;]+;/);
+const keysFn = html.match(/function haKeys\(\)[\s\S]*?(?=\nfunction haVal)/);
+const viewFn = html.match(/function viewHA\(\)[\s\S]*?(?=\nfunction viewYouTube)/);
+check(boards && keysFn && viewFn, 'HA tab functions present');
+if (boards && keysFn && viewFn) {
+  eval(boards[0]); eval(keysFn[0]);
+  let haData = {};
+  haKeys().forEach(k => haData[k] = 'V_' + k);
+  const haVal = k => haData[k] != null ? String(haData[k]) : '';
+  const haChecked = () => '';
+  const esc = x => x;
+  eval(viewFn[0]);
+  const out = viewHA();
+  const ids = [...out.matchAll(/<input id="([^"]+)"/g)].map(m => m[1]);
+  const want = haKeys().filter(k => !['yt_channel'].includes(k));
+  want.forEach(k => check(ids.filter(id => id === k).length === 1, 'HA input rendered once: ' + k));
+  ids.forEach(id => check(want.includes(id) || id === 'ha_token' ||
+    ['en_energy','en_weather','en_machines'].includes(id), 'no stray HA input id: ' + id));
+  haKeys().forEach(k => { if (k !== 'yt_channel')
+    check(out.includes('value="V_' + k + '"'), 'HA value shown for ' + k); });
+}
 console.log(fails ? fails + ' FAILURES' : 'test_ota_descriptor: PASS');
 process.exit(fails ? 1 : 0);
 """
