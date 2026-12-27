@@ -1,6 +1,7 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake and Prince of Persia for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Prince of Persia, Missile Command and
+ * Galaga for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -39,6 +40,8 @@ typedef struct {
     bool action;        /* serve / start again */
     uint8_t key;        /* FwGameKey pressed for this tick, else FW_KEY_NONE */
     uint8_t held;       /* FW_HELD_* buttons currently down (Prince) */
+    int16_t aim_x, aim_y; /* crosshair in panel pixels (Missile Command);
+                             FW_GAME_NO_TARGET in aim_x = not set by touch */
 } FwGamePlayer;
 
 typedef struct {
@@ -253,6 +256,120 @@ void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
  * Out of range is '.' (rooms connect sideways; the pit falls out below).
  * Exposed for tests. */
 char fw_masmorra_tile(int room, int col, int row);
+
+/* ------------------------------------------------------------ Missile Command */
+
+/* Six cities and three missile bases along the bottom of the panel;
+ * enemy missiles rain down leaving trails, aimed at a city or a base.
+ * The phone drags a crosshair over the sky (aim_x/aim_y, or the held
+ * D-pad) and fires interceptors from the nearest base with ammunition
+ * left; they burst at the crosshair and the fireball chains: an enemy
+ * missile caught in it bursts too. Waves get faster and heavier, and
+ * from wave 2 some missiles split in flight. Positions in 1/256 px,
+ * fixed ticks, no allocation. */
+#define FW_MISSILE_CITIES 6
+#define FW_MISSILE_BASES 3
+#define FW_MISSILE_ENEMIES 12       /* enemy missiles in flight at most */
+#define FW_MISSILE_SHOTS 8          /* interceptors in flight at most */
+#define FW_MISSILE_BOOMS 16         /* fireballs at most */
+#define FW_MISSILE_AMMO 10          /* per base, refilled every wave */
+#define FW_MISSILE_GROUND 60        /* first ground row, panel px */
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    uint32_t score;
+    int wave;
+    int cx, cy;                     /* crosshair, panel px */
+    uint8_t city[FW_MISSILE_CITIES];    /* 1 standing, 0 rubble */
+    int8_t ammo[FW_MISSILE_BASES];      /* -1 = base destroyed this wave */
+    struct FwMissileEnemy {
+        int32_t x, y, vx, vy;       /* head, 1/256 px */
+        int32_t ox, oy;             /* where it came from (the trail) */
+        uint8_t alive, can_split, target;   /* target 0..5 city, 6..8 base */
+    } enemy[FW_MISSILE_ENEMIES];
+    struct FwMissileShot {
+        int32_t x, y, vx, vy, tx, ty;
+        uint8_t alive;
+    } shot[FW_MISSILE_SHOTS];
+    struct FwMissileBoom {
+        int32_t x, y;               /* centre, 1/256 px */
+        int8_t r, max_r, dir;       /* radius px; dir +1 growing, -1 shrinking */
+        uint8_t alive, age;
+    } boom[FW_MISSILE_BOOMS];
+    int to_spawn;                   /* enemy missiles still to come this wave */
+    int spawn_in;                   /* ticks until the next one */
+    int fire_cd;                    /* ticks until the next interceptor */
+    uint32_t next_bonus_city;       /* score that rebuilds a city */
+    uint8_t prev_held;
+    int wait;                       /* READY: ticks until the wave starts */
+    uint32_t ticks;
+} FwMissile;
+
+void fw_missile_init(FwMissile *g, int width, int height, uint32_t seed);
+void fw_missile_tick(FwMissile *g, const FwGameInput *in);   /* uses p[0] */
+void fw_missile_draw(const FwMissile *g, const FwSurface *s);
+/* Centre x of a city (0..5) or a base (0..2), panel px. For tests. */
+int fw_missile_city_x(int city);
+int fw_missile_base_x(int base);
+int fw_missile_cities_left(const FwMissile *g);
+
+/* ------------------------------------------------------------ Galaga */
+
+/* A ship along the bottom against a 4x8 formation (bosses on top, two
+ * hits; butterflies; bees) that sways as one, sends divers looping down
+ * at the ship and shoots back. Enemies swoop in to their slots at the
+ * start of a wave and after a dive. Two shots in flight at most, as in
+ * the arcade game. Positions in 1/256 px, fixed ticks, no allocation. */
+#define FW_GALAGA_COLS 8
+#define FW_GALAGA_ROWS 4
+#define FW_GALAGA_ENEMIES (FW_GALAGA_COLS * FW_GALAGA_ROWS)
+#define FW_GALAGA_LIVES 3
+#define FW_GALAGA_SHOTS 2           /* player bullets in flight at most */
+#define FW_GALAGA_EBULLETS 6
+
+typedef enum {
+    FW_GALAGA_DEAD = 0,
+    FW_GALAGA_ENTER,                /* swooping to its formation slot */
+    FW_GALAGA_FORMATION,
+    FW_GALAGA_DIVE,                 /* looping down at the ship */
+    FW_GALAGA_RETURN,               /* back in from the top after a dive */
+} FwGalagaState;
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    uint32_t score;
+    int wave, lives;
+    int32_t ship_x;                 /* ship centre, 1/256 px */
+    int ship_wait;                  /* ticks until the ship is back (0 = flying) */
+    int invuln;                     /* ticks of post-respawn invulnerability */
+    int fire_cd;
+    uint32_t next_extra_life;
+    struct FwGalagaEnemy {
+        int32_t x, y, vx, vy;       /* centre, 1/256 px */
+        uint8_t state;              /* FwGalagaState */
+        uint8_t hp;
+        int16_t t;                  /* enter delay / dive clock, ticks */
+        uint8_t fired;              /* this dive's shot is away */
+    } enemy[FW_GALAGA_ENEMIES];
+    struct FwGalagaBullet {
+        int32_t x, y, vx, vy;
+        uint8_t alive;
+    } shot[FW_GALAGA_SHOTS], ebullet[FW_GALAGA_EBULLETS];
+    int dive_in;                    /* ticks until the next dive */
+    uint8_t prev_held;
+    int wait;                       /* READY: ticks until the wave starts */
+    uint32_t ticks;
+} FwGalaga;
+
+void fw_galaga_init(FwGalaga *g, int width, int height, uint32_t seed);
+void fw_galaga_tick(FwGalaga *g, const FwGameInput *in);     /* uses p[0] */
+void fw_galaga_draw(const FwGalaga *g, const FwSurface *s);
+/* Enemies still in the wave. For tests and the status line. */
+int fw_galaga_left(const FwGalaga *g);
 #ifdef __cplusplus
 }
 #endif

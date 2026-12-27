@@ -1,15 +1,16 @@
-# Games — Pong, Breakout, Tetris, Snake and Prince of Persia
+# Games — Pong, Breakout, Tetris, Snake, Prince of Persia, Missile Command and Galaga
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All five are portable C in `components/fw_games`, drawn through
+games. All seven are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
 allocates: the session state is one static struct (the Snake body, the
 largest part, is under 1 KiB). The board has no buttons: a phone plays over
 Wi-Fi by sending an `FwGamePlayer` per side — a held direction, a dragged
-position (the paddle's centre in pixels), a discrete key press, plus an
-action for serve / start again.
+position (the paddle's centre in pixels), a discrete key press, a
+crosshair position (Missile Command), held buttons, plus an action for
+serve / start again.
 
 ## Pong (`fw_pong.c`)
 
@@ -105,10 +106,43 @@ prototype so nothing on the wire changes.
 - No allocation, per frame or otherwise: the state is one 192-byte struct
   and the rooms are string constants in flash.
 
+## Missile Command (`fw_missile.c`, protocol `G r` — `m` is the Prince's)
+
+- Six cities and three missile bases (left, centre, right) along the
+  ground; enemy missiles rain down leaving red trails, each aimed at a
+  standing city or a live base. Ten interceptors per base per wave; the
+  centre base's fly faster, as in the arcade game.
+- The phone drags a crosshair over the sky (the pad sends `P <x> <y>`;
+  lifting the finger fires, and holding Fire auto-fires). Arrow keys /
+  the held D-pad move the crosshair too. An interceptor bursts at the
+  crosshair point it was fired at; the fireball grows to 10 px, hangs,
+  shrinks — and chains: an enemy missile whose head enters a fireball
+  bursts too (25 points × the wave multiplier, capped at ×4) and its
+  own fireball can catch the next.
+- Waves bring more and faster missiles; from wave 2 some split in
+  flight. Between waves, surviving cities pay 100 and unused
+  interceptors 5 (× multiplier), bases are rebuilt and restocked,
+  cities are not — except one rebuilt every 10 000 points. Losing
+  every city ends the game (`THE END`).
+
+## Galaga (`fw_galaga.c`)
+
+- A ship along the bottom (drag, hold buttons, or arrow keys; Fire /
+  space shoots, two shots in flight at most) against a swaying 4×8
+  formation: bosses on top (two hits, they turn purple when wounded),
+  butterflies, bees. Enemies swoop in to their slots when a wave
+  starts, over a scrolling starfield.
+- Divers loop down at the ship with a weave, fire once on the way down
+  and rejoin from the top; the formation itself shoots back, more on
+  later waves, and dives come oftener and faster. A diver is worth
+  double (a diving boss 400; formation 150/80/50).
+- Three ships, brief invulnerability after a respawn, an extra ship
+  every 20 000; clearing the formation starts the next wave.
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
-  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all four
+  The owned dashboard (`:8080/`, DASHBOARD.md) has Play buttons for all
   games (plus Pong's 2nd-player join) that open it with the game started, a
   "Show QR on the
   wall (30 s)" button, and a switch (off by default) that shows the
@@ -117,14 +151,20 @@ prototype so nothing on the wire changes.
   screen.
 - **The page** (`main/games_page.html`, embedded in the firmware, no
   external files): pick a game; drag on the big pad (up/down for Pong,
-  left/right for Breakout) or use the big key buttons (Tetris: ◀ ⟳ ▶, ▼ soft
-  drop, Drop; Snake: a D-pad; arrow keys and space work too), Serve / Drop /
-  Restart, hold buttons as an alternative for the paddle games, End game.
+  left/right for Breakout and Galaga, anywhere to aim the Missile
+  Command crosshair — lifting the finger fires) or use the big key
+  buttons (Tetris: ◀ ⟳ ▶, ▼ soft drop, Drop; Snake: a D-pad; Prince:
+  run/jump/attack/block; arrow keys and space work too), Serve / Drop /
+  Fire (hold to auto-fire in Missile Command and Galaga) / Restart,
+  hold buttons as an alternative for the paddle games, End game.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
-  Prince of Persia, `X` end, `B <0..63>` the held-button mask (Prince), `T <px>`
+  `G t` / `G s` / `G m` / `G r` / `G g` start Pong / Breakout / Tetris /
+  Snake / Prince of Persia / Missile Command / Galaga, `X` end,
+  `B <0..63>` the held-button mask (Prince, and the D-pad / fire button
+  in Missile Command and Galaga), `P <x> <y>` the Missile Command
+  crosshair in panel pixels, `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -163,7 +203,15 @@ over, the computer player, exact brick/paddle/ceiling behaviour, lives and
 levels, pixel checks of both screens, a replay check, ~700 000 ticks of
 random play with invariants (ball inside the court and never inside a brick,
 counts consistent), and an automatic player that clears two walls without
-losing a ball. `tests/test_masmorra.c`: room tiles, running and the outer wall, jump
+losing a ball. `tests/test_missile_galaga.c`: crosshair aim/D-pad/clamp, firing from
+the nearest base, the burst at the aim point, chain kills and scoring,
+city/base ground hits, the wave bonus and refill, game over and
+restart, formation swoop-in, ship drag/hold/clamp, shooting a bee and a
+two-hit diving boss, a dive and rejoin, losing ships and respawning,
+wave clear, 30 000-tick automatic-player soaks of both games with
+invariants, determinism replays, drawing (cities, trails, ground;
+bosses, bees, ship), and the arcade wiring (`G r` / `G g`, `P` and its
+rejects, status JSON). `tests/test_masmorra.c`: room tiles, running and the outer wall, jump
 height and soft landing, spikes, ledge grab + climb + drop (unit and in
 play), fall damage, room transitions both ways, the pit, guard hits /
 blocked hits / being killed (parries included), the locked then open
