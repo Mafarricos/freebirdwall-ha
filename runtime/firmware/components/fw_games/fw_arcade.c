@@ -58,6 +58,7 @@ static void start(FwArcade *a, FwArcadeGame game, uint32_t now){
     case FW_ARCADE_TETRIS: fw_tetris_init(&a->tetris, a->width, a->height, a->seed); break;
     case FW_ARCADE_SNAKE: fw_snake_init(&a->snake, a->width, a->height, a->seed); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_init(&a->masmorra, a->width, a->height, a->seed); break;
+    case FW_ARCADE_BOMBERMAN: fw_bomberman_init(&a->bomberman, a->width, a->height, a->seed); break;
     case FW_ARCADE_OFF: break;
     }
     a->game = game;
@@ -91,6 +92,7 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         case 't': start(a, FW_ARCADE_TETRIS, now); break;
         case 's': start(a, FW_ARCADE_SNAKE, now); break;
         case 'm': start(a, FW_ARCADE_MASMORRA, now); break;
+        case 'o': start(a, FW_ARCADE_BOMBERMAN, now); break;
         default: return false;
         }
         break;
@@ -146,6 +148,7 @@ static FwGamePhase phase(const FwArcade *a){
     case FW_ARCADE_TETRIS: return a->tetris.phase;
     case FW_ARCADE_SNAKE: return a->snake.phase;
     case FW_ARCADE_MASMORRA: return a->masmorra.phase;
+    case FW_ARCADE_BOMBERMAN: return a->bomberman.phase;
     case FW_ARCADE_OFF: return FW_GAME_READY;
     }
     return FW_GAME_READY;
@@ -207,6 +210,18 @@ static void tick(FwArcade *a){
         if (hp != a->masmorra.hp || room != a->masmorra.room) ++a->serial;
         break;
     }
+    case FW_ARCADE_BOMBERMAN: {
+        uint8_t s0 = a->bomberman.score[0], s1 = a->bomberman.score[1];
+        int round = a->bomberman.round;
+        bool cpu = a->bomberman.player[1].cpu;
+        in.p[0] = a->player[0];          /* two sides, like Pong: a second */
+        in.p[1] = a->player[1];          /* phone joins P2 without a restart */
+        fw_bomberman_tick(&a->bomberman, &in);
+        if (s0 != a->bomberman.score[0] || s1 != a->bomberman.score[1] ||
+            round != a->bomberman.round || cpu != a->bomberman.player[1].cpu)
+            ++a->serial;
+        break;
+    }
     case FW_ARCADE_OFF:
         break;
     }
@@ -241,6 +256,7 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s){
     case FW_ARCADE_TETRIS: fw_tetris_draw(&a->tetris, s); break;
     case FW_ARCADE_SNAKE: fw_snake_draw(&a->snake, s); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_draw(&a->masmorra, s); break;
+    case FW_ARCADE_BOMBERMAN: fw_bomberman_draw(&a->bomberman, s); break;
     case FW_ARCADE_OFF: break;
     }
 }
@@ -282,6 +298,14 @@ size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap){
                      phases[a->masmorra.phase], slot, players(a), a->masmorra.hp,
                      (a->masmorra.time_left * FW_GAME_TICK_MS + 999) / 1000,
                      a->masmorra.room + 1, a->masmorra.won ? "true" : "false");
+        break;
+    case FW_ARCADE_BOMBERMAN:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"bomberman\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,"
+                     "\"score\":[%u,%u],\"round\":%d,\"cpu\":%s}",
+                     phases[a->bomberman.phase], slot, players(a),
+                     (unsigned)a->bomberman.score[0], (unsigned)a->bomberman.score[1],
+                     a->bomberman.round, a->bomberman.player[1].cpu ? "true" : "false");
         break;
     default:
         n = 0;
