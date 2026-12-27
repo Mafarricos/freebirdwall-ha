@@ -102,6 +102,39 @@ bool fw_games_active(void){
     return on;
 }
 
+void fw_games_status(char *game, size_t game_cap, char *score, size_t score_cap){
+    snprintf(game, game_cap, "none");
+    if (score_cap) score[0] = '\0';
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    switch (s_arcade.game) {
+    case FW_ARCADE_PONG:
+        snprintf(game, game_cap, "pong");
+        snprintf(score, score_cap, "%u-%u", (unsigned)s_arcade.pong.score[0],
+                 (unsigned)s_arcade.pong.score[1]);
+        break;
+    case FW_ARCADE_BREAKOUT:
+        snprintf(game, game_cap, "breakout");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.breakout.score);
+        break;
+    case FW_ARCADE_TETRIS:
+        snprintf(game, game_cap, "tetris");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.tetris.score);
+        break;
+    case FW_ARCADE_SNAKE:
+        snprintf(game, game_cap, "snake");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.snake.score);
+        break;
+    case FW_ARCADE_MASMORRA:
+        snprintf(game, game_cap, "masmorra");
+        snprintf(score, score_cap, "sala %d/%d", s_arcade.masmorra.room + 1, FW_MASMORRA_ROOMS);
+        break;
+    default:
+        break;
+    }
+    xSemaphoreGive(s_lock);
+}
+
 bool fw_games_frame(const FwSurface *s, uint32_t now){
     bool on;
     xSemaphoreTake(s_lock, portMAX_DELAY);
