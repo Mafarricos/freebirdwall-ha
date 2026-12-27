@@ -9,7 +9,14 @@
  * 1 KiB in/out buffers (the largest payload, a discovery config, is
  * ~0.8 KiB) and a 4 KiB task stack; while the broker is unreachable it
  * is destroyed between attempts, so a dead broker holds no buffers.
- * Reconnects back off 5 s doubling to 5 min (fw_mqtt_backoff_ms).
+ * Reconnects back off 5 s doubling to 5 min (fw_mqtt_backoff_ms); the
+ * failure count only resets after a connection stays up 60 s, so a
+ * connect-then-die loop backs off instead of spinning at 5 s.
+ * Discovery, availability and state publish QoS 0 retained: retained
+ * delivery is what HA needs, while QoS 1 kept all 26 discovery configs
+ * in the esp-mqtt outbox in heap until PUBACK (~20 KiB burst), which
+ * closed the client on this heap and looped. Command subscriptions
+ * stay QoS 1; the LWT stays QoS 1 (broker-side).
  *
  * Commands from HA are applied on this task, never in the MQTT event
  * handler, through fw_settings_apply + fw_store_save +
@@ -120,6 +127,8 @@ static unsigned s_failures;
 static uint32_t s_next_try_ms;
 static uint32_t s_last_publish_ms;
 static uint32_t s_last_state_hash;
+static volatile uint32_t s_connected_since_ms;
+static uint32_t s_rediscover_at_ms;
 static bool s_board_cache[FW_MQTT_BOARD_COUNT];
 static uint32_t s_board_cache_ms;
 static bool s_auto_update_cache;
@@ -341,13 +350,22 @@ static void publish_state(bool force) {
     if (!force && now - s_last_publish_ms < 2000) return;   /* screen/game churn */
     if (!force && h == s_last_state_hash && now - s_last_publish_ms < 60000) return;
     if (fw_mqtt_state_topic(topic, sizeof topic, s_node) < 0) return;
-    if (esp_mqtt_client_publish(s_client, topic, json, n, 1, 1) >= 0) {
+    if (esp_mqtt_client_publish(s_client, topic, json, n, 0, 1)  /* QoS 0 retained: no outbox heap */ >= 0) {
         s_last_state_hash = h;
         s_last_publish_ms = now;
     }
 }
 
-static void publish_discovery(void) {
+/* False when deferred/failed: caller reschedules instead of bursting. */
+static bool publish_discovery(void) {
+    /* Heap guard: do not start the 26-config burst without room. */
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 4096 ||
+        heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 8192) {
+        fw_state("{\"event\":\"mqtt_discovery_deferred\",\"free\":%u,\"largest\":%u}",
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+        return false;
+    }
     char topic[160], payload[1024], url[48];
     const esp_app_desc_t *desc = esp_ota_get_app_description();
     if (!fw_dashboard_url(url, sizeof url)) url[0] = '\0';
@@ -357,15 +375,21 @@ static void publish_discovery(void) {
                                   desc ? desc->version : "", url, payload, sizeof payload);
         if (n < 0 || fw_mqtt_discovery_topic(topic, sizeof topic, s_cfg.prefix, e, s_node) < 0)
             continue;
-        esp_mqtt_client_publish(s_client, topic, payload, n, 1, 1);
-        vTaskDelay(pdMS_TO_TICKS(20));  /* 26 QoS 1 configs: let the outbox drain */
+        /* QoS 0 retained: no per-message outbox copy held in heap. */
+        if (esp_mqtt_client_publish(s_client, topic, payload, n, 0, 1) < 0) {
+            fw_state("{\"event\":\"mqtt_discovery_failed\",\"at\":%u}", (unsigned)i);
+            return false;
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));  /* pace the burst for the broker/HA */
     }
     char cmd[80];
     snprintf(cmd, sizeof cmd, "flightwall/%s/set/+", s_node);
     esp_mqtt_client_subscribe(s_client, cmd, 1);
     esp_mqtt_client_subscribe(s_client, "homeassistant/status", 0);
-    esp_mqtt_client_publish(s_client, s_avail_topic, "online", 6, 1, 1);
+    if (esp_mqtt_client_publish(s_client, s_avail_topic, "online", 6, 0, 1) < 0)
+        return false;
     fw_state("{\"event\":\"mqtt_discovery\",\"entities\":%u}", (unsigned)FW_MQTT_ENTITY_COUNT);
+    return true;
 }
 
 /* ------------------------------------------------------------ client lifecycle */
@@ -376,8 +400,11 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     switch ((esp_mqtt_event_id_t)id) {
     case MQTT_EVENT_CONNECTED:
         s_connected = true;
-        s_failures = 0;
+        s_connected_since_ms = now_ms() ? now_ms() : 1;
+        /* s_failures resets only once stable (mqtt_task): a connection
+         * that dies during discovery must grow the backoff. */
         s_rediscover = true;
+        s_rediscover_at_ms = 0;
         set_detail("ligado ao broker");
         fw_state("{\"event\":\"mqtt_connected\",\"node\":\"%s\"}", s_node);
         fw_mem_report("mqtt_connected", NULL);
@@ -385,6 +412,7 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     case MQTT_EVENT_DISCONNECTED:
         if (s_connected) fw_state("{\"event\":\"mqtt_disconnected\"}");
         s_connected = false;
+        s_connected_since_ms = 0;
         s_dead = true;      /* the task destroys it and backs off */
         break;
     case MQTT_EVENT_DATA: {
@@ -421,13 +449,14 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 static void client_teardown(bool say_offline) {
     if (!s_client) return;
     if (say_offline && s_connected) {
-        esp_mqtt_client_publish(s_client, s_avail_topic, "offline", 7, 1, 1);
+        esp_mqtt_client_publish(s_client, s_avail_topic, "offline", 7, 0, 1);
         vTaskDelay(pdMS_TO_TICKS(250)); /* let it leave before DISCONNECT */
     }
     esp_mqtt_client_stop(s_client);
     esp_mqtt_client_destroy(s_client);
     s_client = NULL;
     s_connected = false;
+    s_connected_since_ms = 0;
     s_dead = false;
 }
 
@@ -514,11 +543,22 @@ static void mqtt_task(void *arg) {
             if (!client_start()) s_next_try_ms = now_ms() + fw_mqtt_backoff_ms(s_failures++);
         }
 
-        if (s_connected && s_rediscover) {
-            s_rediscover = false;
-            publish_discovery();
-            publish_state(true);
-        } else if (s_connected) {
+        if (s_connected && s_failures &&
+            fw_mqtt_connection_stable(s_connected_since_ms, now_ms()))
+            s_failures = 0;     /* earned: stayed up a full minute */
+
+        if (s_connected && s_rediscover &&
+            (int32_t)(now_ms() - s_rediscover_at_ms) >= 0) {
+            if (publish_discovery()) {
+                s_rediscover = false;
+                s_rediscover_at_ms = 0;
+                publish_state(true);
+            } else {
+                /* Heap guard or a failed publish: retry discovery in
+                 * 30 s on the same connection, never burst-loop. */
+                s_rediscover_at_ms = now_ms() + 30000;
+            }
+        } else if (s_connected && !s_rediscover) {
             publish_state(false);   /* on change, at least every minute */
         }
         vTaskDelay(pdMS_TO_TICKS(500));

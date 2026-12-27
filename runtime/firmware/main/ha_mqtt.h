@@ -123,6 +123,15 @@ static inline uint32_t fw_mqtt_backoff_ms(unsigned failures) {
     return ms > 300000 ? 300000 : ms;
 }
 
+/* A connection only earns a backoff reset after staying up this long.
+ * Resetting on CONNECTED made a connect-then-die loop (discovery burst
+ * exhausting the heap) retry at the 5 s floor forever. Wrap-safe. */
+#define FW_MQTT_STABLE_MS 60000u
+static inline bool fw_mqtt_connection_stable(uint32_t connected_since_ms, uint32_t now_ms) {
+    return connected_since_ms != 0 &&
+           (uint32_t)(now_ms - connected_since_ms) >= FW_MQTT_STABLE_MS;
+}
+
 /* ------------------------------------------------------------ JSON out */
 
 /* Appends `s` JSON-escaped (without quotes) at *at; false when it does
