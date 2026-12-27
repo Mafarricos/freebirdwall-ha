@@ -385,6 +385,19 @@ typedef struct {
     char update_version[33];    /* "" before a check found one */
 } FwMqttState;
 
+/* The diagnostics jitter on their own (RSSI and free heap move between
+ * almost every pair of checks, uptime every minute): they must not count
+ * as a state change, or the retained QoS 1 document republishes every
+ * couple of seconds forever, churning heap allocations in the MQTT
+ * outbox on a wall with no PSRAM. Zero them in a copy and hash that;
+ * the published document still carries the real values, refreshed by
+ * the next real change or the once-a-minute heartbeat. */
+static inline void fw_mqtt_state_for_hash(FwMqttState *s) {
+    s->uptime_min = 0;
+    s->wifi_rssi = 0;
+    s->free_heap_kib = 0;
+}
+
 static inline bool fw_mqtt_put_onoff(char *out, size_t cap, size_t *at, const char *key, bool on, bool first) {
     return fw_mqtt_puts(out, cap, at, first ? "\"" : ",\"") && fw_mqtt_puts(out, cap, at, key) &&
            fw_mqtt_puts(out, cap, at, on ? "\":\"ON\"" : "\":\"OFF\"");

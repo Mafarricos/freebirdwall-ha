@@ -13,6 +13,7 @@
 #include "ha_format.h"
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -30,6 +31,17 @@ static fw_ha_snapshot_t s_snap;
 static bool s_started = false;
 
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+
+/* Give way while the heap is short, as the feed's extras do (feed.c
+ * room_for): an HTTP client plus its body and JSON tree is several KiB
+ * of allocations, and the YouTube TLS handshake far more. The boards
+ * keep their last values meanwhile (staleness blanks them after five
+ * minutes); squeezing the heap until Wi-Fi drops frames helps nobody
+ * (UPDATES.md "Network watchdog"). */
+static bool heap_room(size_t free_need, size_t block_need) {
+    return heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >= free_need &&
+           heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) >= block_need;
+}
 
 /* ------------------------------------------------------------ HTTP */
 
@@ -319,7 +331,10 @@ static void ha_task(void *arg) {
 
         int answered = 0, status = 0;
         bool auth_failed = false;
-        if (count && cfg->ha_url[0] && cfg->ha_token[0]) {
+        bool squeezed = count && cfg->ha_url[0] && cfg->ha_token[0] && !heap_room(16384, 8192);
+        if (squeezed)
+            ESP_LOGW(TAG, "heap short; HA poll skipped this cycle");
+        if (count && cfg->ha_url[0] && cfg->ha_token[0] && !squeezed) {
             if (!fetch_template(cfg, slots, count, &answered, &status)) {
                 /* Fall back per entity only when HA answered but the
                  * template route is the problem. Unreachable (-1),
@@ -368,8 +383,8 @@ static void ha_task(void *arg) {
                 next_yt_ms = 0;
             }
             if (!next_yt_ms || (int32_t)(now_ms() - next_yt_ms) >= 0) {
-                if (time(nullptr) < 1700000000) {
-                    next_yt_ms = now_ms() + 60000;
+                if (time(nullptr) < 1700000000 || !heap_room(24576, 12288)) {
+                    next_yt_ms = now_ms() + 60000;   /* no clock yet, or heap short for TLS: retry in a minute */
                 } else {
                     fetch_youtube(cfg, next);
                     next_yt_ms = now_ms() + 15 * 60000;
@@ -391,7 +406,7 @@ static void ha_task(void *arg) {
         /* Backoff: 20 s healthy, doubling to 5 min while HA fails
          * (auth failure goes straight to 5 min: it will not heal). */
         uint32_t delay_ms = 20000;
-        if (count && cfg->ha_url[0] && cfg->ha_token[0] && answered == 0) {
+        if (count && cfg->ha_url[0] && cfg->ha_token[0] && answered == 0 && !squeezed) {
             if (auth_failed) failures = 5;
             else if (failures < 5) failures++;
             delay_ms = 20000u << failures;

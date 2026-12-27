@@ -1206,7 +1206,16 @@ void fw_dashboard_api_register(httpd_handle_t h){
         {.uri = "/api/mqtt", .method = HTTP_GET, .handler = mqtt_get},
         {.uri = "/api/mqtt", .method = HTTP_POST, .handler = mqtt_post},
     };
-    for (size_t i = 0; i < sizeof routes / sizeof routes[0]; ++i) httpd_register_uri_handler(h, &routes[i]);
+    {
+        int failed = 0;
+        char extra[48];
+        for (size_t i = 0; i < sizeof routes / sizeof routes[0]; ++i)
+            failed += httpd_register_uri_handler(h, &routes[i]) != ESP_OK;
+        if (failed) {   /* e.g. max_uri_handlers too small: say so in the log */
+            snprintf(extra, sizeof extra, "\"uri_handlers_failed\":%d", failed);
+            fw_mem_report("dashboard_uri_handlers_failed", extra);
+        }
+    }
 }
 
 bool fw_dashboard_pair_code(char code[7], int *seconds_left){

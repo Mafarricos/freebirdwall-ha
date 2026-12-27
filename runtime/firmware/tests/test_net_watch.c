@@ -65,6 +65,18 @@ int main(void){
     CHECK(fw_net_watch_check(&w, 89 * S, true, 6268, 1344) == FW_NET_OK);
     CHECK(fw_net_watch_check(&w, 149 * S, true, 6268, 1344) == FW_NET_HEAP_EXHAUSTED);
 
+    /* fragmented but still answering pings (a game plus the dashboard):
+     * not deaf, however long the heap stays in pieces -- no restart */
+    memset(&w, 0, sizeof w);
+    for (t = 0; t < 600 * S; t += S) {
+        if (t % (15 * S) == 0) fw_net_watch_reply(&w, t);
+        CHECK(fw_net_watch_check(&w, t, true, 6268, 1344) == FW_NET_OK);
+    }
+    /* ...but once the answers stop too, the heap rule fires at a minute
+     * of silence, well before the 150 s silence rule */
+    CHECK(fw_net_watch_check(&w, 644 * S, true, 6268, 1344) == FW_NET_OK);
+    CHECK(fw_net_watch_check(&w, 645 * S, true, 6268, 1344) == FW_NET_HEAP_EXHAUSTED);
+
     /* the clock wraps (49.7 days): differences still hold */
     memset(&w, 0, sizeof w);
     t = 0xFFFFFFFFu - 100 * S;

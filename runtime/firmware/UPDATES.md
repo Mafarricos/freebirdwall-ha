@@ -105,7 +105,10 @@ happened with two phones on the dashboard and the games page at once). So
 `main/net_watch.c` pings the router every 15 s and, while Wi-Fi is joined,
 restarts the wall (a planned restart: the log is kept, the crash count is
 not touched) when the router answered earlier and has not for 150 s, or when
-free memory stays under 4 KiB for a minute. A router that never answers pings
+free memory stays under 4 KiB (or its largest block under 2 KiB) for a
+minute *and* the router has not answered a ping in that minute either (or
+never answers pings): a wall still answering pings during a game or a
+dashboard load is fragmented, not deaf, and is left alone. A router that never answers pings
 is never held against the wall, and nothing happens while Wi-Fi is down: the
 link's own rules handle that. The log gets a `heap_low` line when free memory
 first falls under 10 KiB and `heap_ok` (lowest seen, how long) once it is

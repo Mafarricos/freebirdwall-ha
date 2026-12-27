@@ -329,11 +329,16 @@ static void publish_state(bool force) {
     FwMqttState st;
     char json[1024], topic[64];
     collect_state(&st);
+    /* Hash a copy with the jittery diagnostics zeroed (ha_mqtt.h):
+     * RSSI/heap alone must not republish every 2 s. */
+    FwMqttState hashed = st;
+    fw_mqtt_state_for_hash(&hashed);
+    if (fw_mqtt_state_json(&hashed, json, sizeof json) < 0) return;
+    uint32_t h = hash32(json);
     int n = fw_mqtt_state_json(&st, json, sizeof json);
     if (n < 0) return;
-    uint32_t h = hash32(json);
     uint32_t now = now_ms();
-    if (!force && now - s_last_publish_ms < 2000) return;   /* rssi/heap jitter */
+    if (!force && now - s_last_publish_ms < 2000) return;   /* screen/game churn */
     if (!force && h == s_last_state_hash && now - s_last_publish_ms < 60000) return;
     if (fw_mqtt_state_topic(topic, sizeof topic, s_node) < 0) return;
     if (esp_mqtt_client_publish(s_client, topic, json, n, 1, 1) >= 0) {

@@ -79,25 +79,33 @@ typedef enum {
 typedef struct {
     int width, height;
     FwArcadeGame game;
-    FwPong pong;
-    FwBreakout breakout;
-    FwTetris tetris;
-    FwSnake snake;
-    FwMasmorra masmorra;
-    FwPacman pacman;
-    FwInvaders invaders;
-    FwFrogger frogger;
-    FwAsteroids asteroids;
-    FwBomberman bomberman;
-    FwSokoban sokoban;
-    Fw2048 game2048;
+    /* Only one game is ever on, and start() re-initialises the one it
+     * starts, so the states share one slot (the largest, Lode Runner's
+     * BFS scratch): keeping all eighteen side by side cost several KiB
+     * of BSS permanently on a wall with no PSRAM, heap the network
+     * stack then could not use (UPDATES.md "Network watchdog").
+     * best_2048 stays outside: it must survive switching games. */
+    union {
+        FwPong pong;
+        FwBreakout breakout;
+        FwTetris tetris;
+        FwSnake snake;
+        FwMasmorra masmorra;
+        FwPacman pacman;
+        FwInvaders invaders;
+        FwFrogger frogger;
+        FwAsteroids asteroids;
+        FwBomberman bomberman;
+        FwSokoban sokoban;
+        Fw2048 game2048;
+        FwLode lode;
+        FwCentipede centipede;
+        FwMinesweeper minesweeper;
+        FwBoulder boulder;
+        FwMissile missile;
+        FwGalaga galaga;
+    };
     uint32_t best_2048;          /* 2048 session record, kept between starts */
-    FwLode lode;
-    FwCentipede centipede;
-    FwMinesweeper minesweeper;
-    FwBoulder boulder;
-    FwMissile missile;
-    FwGalaga galaga;
     uint8_t keys[FW_ARCADE_KEY_QUEUE];   /* FwGameKey ring, oldest at key_head */
     uint8_t key_head, key_count;
     FwGamePlayer player[FW_ARCADE_PLAYERS];
