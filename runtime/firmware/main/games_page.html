@@ -20,6 +20,7 @@ h1{font-size:18px;margin:0}
 #score{font:700 28px/1.2 ui-monospace,Menlo,Consolas,monospace;text-align:center;margin:10px 0 4px;min-height:34px}
 #note{color:var(--dim);text-align:center;font-size:14px;min-height:20px}
 .games{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.games #gm{grid-column:span 2}
 button{font:600 17px system-ui,sans-serif;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 10px;touch-action:manipulation}
 button:active{background:#202634}
 button.on{border-color:var(--accent);color:var(--accent)}
@@ -49,7 +50,7 @@ button.on{border-color:var(--accent);color:var(--accent)}
 <header><h1><a href="/" style="color:inherit;text-decoration:none">&#8249; FreeBirdWall Games</a></h1><span id="who">connecting...</span></header>
 <div id="score"></div>
 <div id="note">Pick a game. It plays on the wall.</div>
-<div class="games"><button id="gp">Pong</button><button id="gb">Breakout</button><button id="gt">Tetris</button><button id="gs">Snake</button><button id="gm">Masmorras</button></div>
+<div class="games"><button id="gp">Pong</button><button id="gb">Breakout</button><button id="gt">Tetris</button><button id="gs">Snake</button><button id="gm">Prince of Persia</button></div>
 <div id="pad" class="idle"><div id="thumb"></div><div id="hint">Drag here to move your paddle</div></div>
 <div class="keys t" id="keys-t"><button data-k="l" aria-label="Left">&#9664;</button><button data-k="o" aria-label="Rotate">&#10227;</button><button data-k="r" aria-label="Right">&#9654;</button><button data-k="d" aria-label="Soft drop">&#9660;</button><button data-k="f" class="wide" style="grid-column:span 2">Drop &#10515;</button></div>
 <div class="keys s" id="keys-s"><span class="blank"></span><button data-k="u" aria-label="Up">&#9650;</button><span class="blank"></span><button data-k="l" aria-label="Left">&#9664;</button><button data-k="d" aria-label="Down">&#9660;</button><button data-k="r" aria-label="Right">&#9654;</button></div>
@@ -103,7 +104,7 @@ function keyButton(b){var k=b.getAttribute('data-k'),delay=0,repeat=0;
    delay=setTimeout(function(){repeat=setInterval(function(){send('K '+k)},110)},280)});
  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){b.addEventListener(ev,stop)})}
 Array.prototype.forEach.call(document.querySelectorAll('.keys button[data-k]'),keyButton);
-/* Masmorras: big held buttons; the whole mask goes out on every change */
+/* Prince of Persia: big held buttons; the whole mask goes out on every change */
 var heldMask=0;
 function heldButton(b){var bit=+b.getAttribute('data-b');
  function on(e){e.preventDefault();if(!(heldMask&bit)){heldMask|=bit;send('B '+heldMask)}}
@@ -142,9 +143,9 @@ function show(s){game=s.game;you=s.you;layout();
  else if(game==='snake'){sc=s.score+'  ·  length '+s.length;
   note=s.phase==='over'?'Game over — Restart to play again':s.phase==='ready'?'Get ready…':''}
  else if(game==='masmorra'){var mm=Math.floor(s.time/60),ss=('0'+(s.time%60)).slice(-2);
-  sc='♥'.repeat(s.hp)+'  '+mm+':'+ss+'  room '+s.room+'/4';
+  sc='♥'.repeat(s.hp)+'  '+mm+':'+ss+'  level '+s.room+'/4';
   note=s.phase==='over'?(s.won?'You escaped! Restart to play again':'Game over — Restart to play again')
-   :'Run, jump and climb to the door. ▲ jump/climb, ▼ drop, ⚔ attack, 🛡 block the guard.'}
+   :'Run, jump and climb to the gate. ▲ jump/climb, ▼ drop, ⚔ attack, 🛡 block the guard.'}
  else note='Pick a game. It plays on the wall.';
  if(joinNote&&game!=='pong')note=joinNote;
  if(sc!==lastScore&&lastScore&&navigator.vibrate)navigator.vibrate(25);lastScore=sc;

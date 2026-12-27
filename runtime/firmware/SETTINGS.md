@@ -172,6 +172,8 @@ and settings values are never logged.
 | `GET /api/tracking` | `{"key_set","key_end","in_use","rejected","flights_calls","position_calls","last_status"}`: the FlightAware key's last four characters only, and its use since start |
 | `PUT /api/tracking` | `{"aeroapi_key":"…"}` saves the key (8–64 of A–Z a–z 0–9 - _) in `fw_owned/aero_key`, `null` removes it |
 | `PUT /api/aliases` | `{"revision","aliases":[{"kind","from","to"}]}` (≤16) → the same as GET; 400; 409 |
+| `GET /api/mqtt` | the MQTT discovery broker configuration (HA.md "The wall in Home Assistant") and its status; the broker password is never returned, only `pass_set`/`pass_end` |
+| `POST /api/mqtt` | `{enabled,host,port,user,pass,prefix,name}` saves it (empty `pass` keeps the saved one, `null` clears it) and reconnects; 400 with the reason when it cannot be used |
 
 `feed` is 0 demo screens (no API key), 1 needs settings, 2 waiting, 3 live.
 

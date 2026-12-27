@@ -2,6 +2,7 @@
 /* HUB75 panel driver bring-up with the configuration recovered from the vendor
  * firmware (see ../PANEL.md). Skeleton stage: a diagnostic test pattern only. */
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
@@ -24,6 +25,12 @@ uint32_t fw_display_task_stack_free(void);
 /* Frames the animation task has drawn: proves the panel task keeps running
  * while Wi-Fi and TLS are busy. */
 uint32_t fw_display_frames(void);
+
+/* What the panel is showing now, as a stable slug for the Home Assistant
+ * screen sensor (ha_mqtt.h FW_MQTT_SCREEN_OPTIONS): "flights", "energia",
+ * "matrix", "game", ... Copied into buf; "starting" before the panel task
+ * first runs. */
+void fw_display_screen_label(char *buf, size_t cap);
 
 #ifdef __cplusplus
 }

@@ -23,6 +23,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -61,10 +62,24 @@ def built_stamp(desc: dict) -> str:
     return '%04d-%02d-%02dT%s' % (int(year), MONTHS[mon], int(day), desc['compile_time'])
 
 
+BUILD_ID_RE = re.compile(r'^\d{4}\.\d{2}\.\d{2}-\d{4}·[0-9a-f]{7}$')
+
+
+def build_id(version: str):
+    """The build id in an image version ("2026.12.27-1035·c28e2f0",
+    runtime/firmware/main/build_id.h), or None for a legacy version ("1")."""
+    return version if BUILD_ID_RE.match(version) else None
+
+
 def signed_text(m: dict) -> bytes:
-    """Exactly what the signature covers; the wall builds the same text (web_update.cpp)."""
+    """Exactly what the signature covers; the wall builds the same text (web_update.cpp).
+
+    UTF-8: a build id's middle dot is not ASCII. The signed "version" is the
+    build id itself; the manifest's extra "build_id" field is an unsigned
+    duplicate for readers and the wall ignores it, so the signed text -- and
+    every already-installed wall's verifier -- is unchanged."""
     return ('freebirdwall-update-1\nversion=%s\nbuilt=%s\nsize=%d\nsha256=%s\ndesc_at=%d\npath=%s\n' % (
-        m['version'], m['built'], m['size'], m['sha256'], m['desc_at'], m['path'])).encode('ascii')
+        m['version'], m['built'], m['size'], m['sha256'], m['desc_at'], m['path'])).encode('utf-8')
 
 
 def public_point(private) -> bytes:
@@ -125,8 +140,13 @@ def manifest_for(image: bytes, private) -> dict:
     if desc['project_name'] != 'freebirdwall':
         sys.exit('image is %r, not freebirdwall' % desc['project_name'])
     sha = hashlib.sha256(image).hexdigest()
-    m = {'v': 1, 'project': 'freebirdwall', 'version': desc['version'], 'built': built_stamp(desc),
-         'size': len(image), 'sha256': sha, 'desc_at': desc_at, 'path': '%sfreebirdwall-%s.bin' % (SITE_PREFIX, sha[:12])}
+    # version/build_id come out of the image's own app description, so the
+    # manifest names exactly the build inside the image it points at.
+    m = {'v': 1, 'project': 'freebirdwall', 'version': desc['version']}
+    if build_id(desc['version']):
+        m['build_id'] = desc['version']
+    m.update({'built': built_stamp(desc), 'size': len(image), 'sha256': sha, 'desc_at': desc_at,
+              'path': '%sfreebirdwall-%s.bin' % (SITE_PREFIX, sha[:12])})
     sig = private.sign(signed_text(m), ec.ECDSA(hashes.SHA256()))
     m['sig'] = base64.b64encode(sig).decode('ascii')
     private.public_key().verify(sig, signed_text(m), ec.ECDSA(hashes.SHA256()))
@@ -146,7 +166,7 @@ def publish(a) -> int:
     (DOCS / name).write_bytes(image)
     (DOCS / 'latest.json').write_text(json.dumps(m, indent=1) + '\n', encoding='utf-8', newline='\n')
     print('docs/firmware/latest.json: %s built %s, %d bytes, sha256 %s, signed' % (
-        m['version'], m['built'], m['size'], m['sha256'][:12]))
+        m.get('build_id', m['version']), m['built'], m['size'], m['sha256'][:12]))
     return 0
 
 
