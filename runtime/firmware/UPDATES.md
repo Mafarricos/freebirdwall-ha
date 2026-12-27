@@ -175,9 +175,13 @@ release image in `docs/firmware/freebirdwall-<sha12>.bin` and writes
 | `sig` | base64 DER ECDSA P-256 / SHA-256 over `freebirdwall-update-1\nversion=…\nbuilt=…\nsize=…\nsha256=…\ndesc_at=…\npath=…\n` (`shared/owner_release.c`) |
 
 **Build id.** CMake stamps `PROJECT_VER` at configure time with the build
-date/minute and `git rev-parse --short=7 HEAD` of the source being compiled
-(`FW_BUILD_ID` in the environment pins it; without git the version falls back
-to the legacy `1`). It lands in the app description inside the image, so the
+date/minute and the short commit of the source being compiled
+(`FW_BUILD_ID` in the environment pins it). The commit comes from
+`GITHUB_SHA` in Actions, else `git rev-parse`, else reading `.git` directly:
+the CI/release container's git failed silently and every image up to
+2026-12-27 16:35 fell back to the legacy `1`, so a CI build that cannot name
+its commit now fails instead of publishing another anonymous `1` (a local
+source tarball still falls back). It lands in the app description inside the image, so the
 dashboard's **Installed:** line reads it from the running image and
 `release_update.py` copies it out of the image into the manifest above --
 image and manifest cannot name different builds, and neither workflow needs
