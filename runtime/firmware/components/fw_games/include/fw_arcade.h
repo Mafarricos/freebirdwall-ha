@@ -6,7 +6,9 @@
  * WebSocket messages and the panel task advances and draws it.
  *
  * Phone -> board messages (text, one per WebSocket frame):
- *   "G p" / "G b" / "G t" / "G s"  start Pong / Breakout / Tetris / Snake
+ *   "G p" / "G b" / "G t" / "G s" / "G m"  start Pong / Breakout / Tetris /
+ *                      Snake / Masmorra
+ *   "B <0..63>"    held-button mask (FW_HELD_*), sent on every change
  *   "X"  end the game
  *   "T <px>"       drag: paddle centre at px (-1 = finger lifted)
  *   "D <-1|0|1>"   held direction             "A"  serve / start again
@@ -32,6 +34,7 @@ typedef enum {
     FW_ARCADE_BREAKOUT,
     FW_ARCADE_TETRIS,
     FW_ARCADE_SNAKE,
+    FW_ARCADE_MASMORRA,
 } FwArcadeGame;
 
 #define FW_ARCADE_KEY_QUEUE 16
@@ -43,6 +46,7 @@ typedef struct {
     FwBreakout breakout;
     FwTetris tetris;
     FwSnake snake;
+    FwMasmorra masmorra;
     uint8_t keys[FW_ARCADE_KEY_QUEUE];   /* FwGameKey ring, oldest at key_head */
     uint8_t key_head, key_count;
     FwGamePlayer player[FW_ARCADE_PLAYERS];
@@ -74,7 +78,8 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s);
 
 /* {"game":"pong","phase":"playing","you":0,"players":2,"score":[3,5]} or for
  * Breakout "score":120,"lives":3,"level":1, Tetris "score":..,"lines":..,
- * "level":.., Snake "score":..,"length":..; "game":"none" when off. Returns
+ * "level":.., Snake "score":..,"length":.., Masmorra "hp":..,"time":..,
+ * "room":..,"won":..; "game":"none" when off. Returns
  * the full length (like snprintf). */
 size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap);
 

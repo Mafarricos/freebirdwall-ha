@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris and Snake for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake and Masmorra for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -38,11 +38,22 @@ typedef struct {
     int16_t target;     /* FW_GAME_NO_TARGET or a pixel position; overrides dir */
     bool action;        /* serve / start again */
     uint8_t key;        /* FwGameKey pressed for this tick, else FW_KEY_NONE */
+    uint8_t held;       /* FW_HELD_* buttons currently down (Masmorra) */
 } FwGamePlayer;
 
 typedef struct {
     FwGamePlayer p[2];
 } FwGameInput;
+
+/* Held buttons, for games that need more than a direction (Masmorra): the
+ * phone sends the whole mask whenever a button goes down or up. */
+#define FW_HELD_LEFT   1
+#define FW_HELD_RIGHT  2
+#define FW_HELD_UP     4    /* jump / climb */
+#define FW_HELD_DOWN   8    /* drop from a ledge */
+#define FW_HELD_ATTACK 16
+#define FW_HELD_BLOCK  32
+#define FW_HELD_ALL    63
 
 typedef enum {
     FW_GAME_READY,      /* waiting to serve */
@@ -187,6 +198,59 @@ void fw_snake_draw(const FwSnake *g, const FwSurface *s);
 /* Ticks per step after this many apples (180 ms at the start, 80 ms floor). */
 int fw_snake_step_ticks(int apples);
 
+
+/* ------------------------------------------------------------ Masmorra */
+
+/* "Principe das Masmorras": an original run-jump-climb-and-sword platformer
+ * (own name, rooms and silhouette art; only the genre mechanics -- rooms in
+ * a grid, ledge grabs, spike pits, sword guards, a timed escape -- are the
+ * classic ones). Four rooms of 16x7 tiles of 8 px under an 8 px HUD strip
+ * fill the panel. Positions in 1/256 px, fixed ticks, no allocation. */
+#define FW_MASMORRA_ROOMS 4
+#define FW_MASMORRA_COLS 16
+#define FW_MASMORRA_ROWS 7
+#define FW_MASMORRA_TILE 8
+#define FW_MASMORRA_TOP 8           /* HUD strip, panel px */
+#define FW_MASMORRA_HP 5
+#define FW_MASMORRA_GUARD_HP 3
+#define FW_MASMORRA_TIME_S 180
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    bool won;                       /* OVER: escaped through the door */
+    int room;                       /* 0..FW_MASMORRA_ROOMS-1 */
+    int32_t x, y;                   /* player top-left, 1/256 px, panel coords */
+    int32_t vx, vy;                 /* 1/256 px per tick */
+    int8_t facing;                  /* -1 left, +1 right */
+    bool grounded, hanging;         /* hanging from a ledge by the hands */
+    int hp;
+    int iframes;                    /* ticks of post-hit invulnerability */
+    int attack_cd, swing;           /* sword cooldown / swing animation */
+    int climb;                      /* ticks of climb-up animation left */
+    uint8_t prev_held;              /* for jump/climb/drop edges */
+    int time_left;                  /* ticks */
+    int wait;                       /* READY: ticks until it starts */
+    uint32_t ticks;
+    /* one guard a room, kept across room changes */
+    struct FwMasmorraGuard {
+        int32_t x, y;               /* top-left, 1/256 px */
+        int8_t facing;
+        int hp;
+        int state;                  /* 0 idle, 1 advance, 2 windup, 3 recover, 4 stagger */
+        int timer;
+        bool alive;
+    } guard[FW_MASMORRA_ROOMS];
+} FwMasmorra;
+
+void fw_masmorra_init(FwMasmorra *g, int width, int height, uint32_t seed);
+void fw_masmorra_tick(FwMasmorra *g, const FwGameInput *in);   /* uses p[0].held */
+void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
+/* Tile at (col,row) of a room: '#'=solid '^'=spikes 'D'=door '.'=empty.
+ * Out of range is '.' (rooms connect sideways; the pit falls out below).
+ * Exposed for tests. */
+char fw_masmorra_tile(int room, int col, int row);
 #ifdef __cplusplus
 }
 #endif

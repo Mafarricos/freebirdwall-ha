@@ -1,7 +1,7 @@
-# Games — Pong, Breakout, Tetris and Snake
+# Games — Pong, Breakout, Tetris, Snake and Principe das Masmorras
 
 Owned additions (OWNED-FIRMWARE-PLAN.md "Extras"); the stock firmware has no
-games. All four are portable C in `components/fw_games`, drawn through
+games. All five are portable C in `components/fw_games`, drawn through
 `FwSurface` on the 128×64 panel and advanced in fixed 20 ms ticks (Pong and
 Breakout with positions in 1/256 px, Tetris and Snake in whole cells), so a
 seed and an input sequence always replay the same game. None of them
@@ -72,6 +72,32 @@ action for serve / start again.
 - Turns queue three deep and apply one a step, so two quick turns inside
   one step cannot fold the snake back on itself; reversing is ignored.
 
+## Principe das Masmorras (`fw_masmorra.c`)
+
+An original run-jump-climb-and-sword platformer: **name, rooms and
+silhouette art are this project's own** — only the genre mechanics (grid
+rooms, ledge grabs, spike pits, sword guards, a timed escape) follow the
+classic template. No third-party names, sprites or level layouts.
+
+- Four rooms of 16x7 tiles (8 px) under an 8 px HUD strip (hearts, room,
+  time) fill the panel. Rooms join sideways: run off an edge to enter the
+  next at the same height. 5 hearts, 3:00 on the clock; the door in the
+  last room opens once its guard is down.
+- Run 1.125 px/tick; jump ~19 px up (a ledge three tiles up needs a
+  **grab + climb**: hold towards the face while falling, then up to climb,
+  down to drop). Spikes and long falls cost a heart (with 1 s of
+  invulnerability); falling into the pit costs one and puts you back at
+  the room's entry.
+- One guard a room (rooms 2-4): he advances when you are near, raises his
+  sword for 320 ms — **block** (blade up, facing him) to take no damage —
+  then strikes. Your sword reaches 13 px with a 400 ms cooldown; a guard
+  that is not winding up sometimes parries. Three hits down him.
+- Controls are held buttons, sent as a mask (`B <0..63>`, `FW_HELD_*`):
+  left, right, up (jump/climb), down (drop), attack, block. Big buttons
+  on the phone page; arrow keys + X/C on a keyboard.
+- No allocation, per frame or otherwise: the state is one 192-byte struct
+  and the rooms are string constants in flash.
+
 ## Phone controller
 
 - **Finding it.** The controller is at `http://<board address>:8080/play`.
@@ -90,7 +116,8 @@ action for serve / start again.
   The score, phase and your side update live; the phone buzzes on a score
   change where supported. It reconnects by itself.
 - **Protocol** (one WebSocket text frame each, `/ws`): `G p` / `G b` /
-  `G t` / `G s` start Pong / Breakout / Tetris / Snake, `X` end, `T <px>`
+  `G t` / `G s` / `G m` start Pong / Breakout / Tetris / Snake /
+  Masmorras, `X` end, `B <0..63>` the held-button mask (Masmorras), `T <px>`
   drag target (paddle centre in panel pixels, `-1` none), `D <-1|0|1>` held
   direction, `A` serve / start again, `K <l|r|u|d|o|f>` a key press for the
   cell games (left/right/up/down, rotate, hard drop), queued in order and
@@ -129,7 +156,13 @@ over, the computer player, exact brick/paddle/ceiling behaviour, lives and
 levels, pixel checks of both screens, a replay check, ~700 000 ticks of
 random play with invariants (ball inside the court and never inside a brick,
 counts consistent), and an automatic player that clears two walls without
-losing a ball. `tests/test_arcade.c`: slots, every message form and its
+losing a ball. `tests/test_masmorra.c`: room tiles, running and the outer wall, jump
+height and soft landing, spikes, ledge grab + climb + drop (unit and in
+play), fall damage, room transitions both ways, the pit, guard hits /
+blocked hits / being killed (parries included), the locked then open
+door, timeout, death, a 20 000-tick determinism soak, drawing every room,
+the arcade wiring (`G m`, `B` mask and its rejects, status JSON), and a
+scripted player that finishes the whole dungeon. `tests/test_arcade.c`: slots, every message form and its
 rejects (including `K …` and `G t` / `G s`), tick timing and catch-up, the
 one-shot serve, Pong two players (second phone takes the right paddle from
 the computer mid-game, moves it, and the computer takes it back when it

@@ -9,6 +9,7 @@ static void release(FwGamePlayer *p){
     p->target = FW_GAME_NO_TARGET;
     p->action = false;
     p->key = FW_KEY_NONE;
+    p->held = 0;
 }
 
 void fw_arcade_init(FwArcade *a, int width, int height, uint32_t seed){
@@ -56,6 +57,7 @@ static void start(FwArcade *a, FwArcadeGame game, uint32_t now){
     case FW_ARCADE_BREAKOUT: fw_breakout_init(&a->breakout, a->width, a->height, a->seed); break;
     case FW_ARCADE_TETRIS: fw_tetris_init(&a->tetris, a->width, a->height, a->seed); break;
     case FW_ARCADE_SNAKE: fw_snake_init(&a->snake, a->width, a->height, a->seed); break;
+    case FW_ARCADE_MASMORRA: fw_masmorra_init(&a->masmorra, a->width, a->height, a->seed); break;
     case FW_ARCADE_OFF: break;
     }
     a->game = game;
@@ -88,6 +90,7 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         case 'b': start(a, FW_ARCADE_BREAKOUT, now); break;
         case 't': start(a, FW_ARCADE_TETRIS, now); break;
         case 's': start(a, FW_ARCADE_SNAKE, now); break;
+        case 'm': start(a, FW_ARCADE_MASMORRA, now); break;
         default: return false;
         }
         break;
@@ -105,6 +108,12 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         }
         break;
     }
+    case 'B':
+        /* held-button mask for Masmorra; the phone sends the whole mask
+         * whenever a button goes down or up */
+        if (!number(msg, len, 0, FW_HELD_ALL, &v)) return false;
+        p->held = (uint8_t)v;
+        break;
     case 'X':
         if (len != 1) return false;
         a->game = FW_ARCADE_OFF;
@@ -136,6 +145,7 @@ static FwGamePhase phase(const FwArcade *a){
     case FW_ARCADE_BREAKOUT: return a->breakout.phase;
     case FW_ARCADE_TETRIS: return a->tetris.phase;
     case FW_ARCADE_SNAKE: return a->snake.phase;
+    case FW_ARCADE_MASMORRA: return a->masmorra.phase;
     case FW_ARCADE_OFF: return FW_GAME_READY;
     }
     return FW_GAME_READY;
@@ -144,6 +154,7 @@ static FwGamePhase phase(const FwArcade *a){
 /* The phone steering a one-player game: the first joined, else the second. */
 static FwGamePlayer solo_player(FwArcade *a){
     FwGamePlayer p = a->joined[0] || !a->joined[1] ? a->player[0] : a->player[1];
+    p.held = (uint8_t)(a->player[0].held | a->player[1].held);  /* either phone may hold buttons */
     if (a->key_count) {                  /* one queued press a tick, in order */
         p.key = a->keys[a->key_head];
         a->key_head = (uint8_t)((a->key_head + 1) % FW_ARCADE_KEY_QUEUE);
@@ -189,6 +200,13 @@ static void tick(FwArcade *a){
         if (score != a->snake.score) ++a->serial;
         break;
     }
+    case FW_ARCADE_MASMORRA: {
+        int hp = a->masmorra.hp, room = a->masmorra.room;
+        in.p[0] = solo_player(a);
+        fw_masmorra_tick(&a->masmorra, &in);
+        if (hp != a->masmorra.hp || room != a->masmorra.room) ++a->serial;
+        break;
+    }
     case FW_ARCADE_OFF:
         break;
     }
@@ -222,6 +240,7 @@ void fw_arcade_draw(const FwArcade *a, const FwSurface *s){
     case FW_ARCADE_BREAKOUT: fw_breakout_draw(&a->breakout, s); break;
     case FW_ARCADE_TETRIS: fw_tetris_draw(&a->tetris, s); break;
     case FW_ARCADE_SNAKE: fw_snake_draw(&a->snake, s); break;
+    case FW_ARCADE_MASMORRA: fw_masmorra_draw(&a->masmorra, s); break;
     case FW_ARCADE_OFF: break;
     }
 }
@@ -255,6 +274,14 @@ size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap){
         n = snprintf(buf, cap,
                      "{\"game\":\"snake\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":%lu,\"length\":%d}",
                      phases[a->snake.phase], slot, players(a), (unsigned long)a->snake.score, a->snake.length);
+        break;
+    case FW_ARCADE_MASMORRA:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"masmorra\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"hp\":%d,"
+                     "\"time\":%d,\"room\":%d,\"won\":%s}",
+                     phases[a->masmorra.phase], slot, players(a), a->masmorra.hp,
+                     (a->masmorra.time_left * FW_GAME_TICK_MS + 999) / 1000,
+                     a->masmorra.room + 1, a->masmorra.won ? "true" : "false");
         break;
     default:
         n = 0;
