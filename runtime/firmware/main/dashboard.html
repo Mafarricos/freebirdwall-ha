@@ -302,11 +302,21 @@ var ALT=[['feet','Feet'],['meters','Metres'],['kilometers','Kilometres'],['nauti
 /* 4.2: how long each flight stays (flight_display_seconds; the older speed sets the default) */
 var HOLD=[[2,'2 seconds'],[3,'3 seconds'],[5,'5 seconds'],[10,'10 seconds'],[20,'20 seconds'],[30,'30 seconds']];
 function holdDefault(){var v=get(st.work,'display_config.flight_display_speed');return v==='fast'?2:v==='slow'?5:3}
-/* 4.2: "When the sky is quiet": the loading template, or the weather (CLOCK + weather.enabled) */
-function quietNow(){var P='display_config.',l=val(P+'loading_template','TEXT');return l==='CLOCK'&&get(st.work,P+'weather.enabled')?'WEATHER':l}
-function quietSeg(){var v=quietNow(),opts=[['TEXT','Text'],['CLOCK','Clock'],['WEATHER','Weather'],['ELLIPSIS','Dots'],['BLANK','Blank']];
- return '<div class="field" data-field="display_config.loading_template"><div class="label">When the sky is quiet<small>No flights nearby</small></div><div class="seg" role="group" aria-label="When the sky is quiet">'+
-  opts.map(function(o){return '<button type="button" data-quiet="'+o[0]+'" aria-pressed="'+(v===o[0])+'">'+o[1]+'</button>'}).join('')+'</div></div>'}
+/* Quiet sky: checkbox groups rotated when no flights are nearby.
+ * None stored yet = HA + YouTube on, the behaviour before quiet_* existed. */
+var QUIET=[['quiet_ha','Home Assistant'],['quiet_youtube','YouTube'],['quiet_matrix','Matrix'],
+ ['quiet_clock','Clock'],['quiet_weather','Weather'],['quiet_show_text','Text'],['quiet_dots','Dots']];
+function quietOn(k){var any=QUIET.some(function(o){return typeof get(st.work,'owned_config.'+o[0])==='boolean'});
+ if(!any)return k==='quiet_ha'||k==='quiet_youtube';
+ return !!get(st.work,'owned_config.'+k)}
+function quietSeg(){
+ return '<div class="field"><div class="label">When the sky is quiet<small>No flights nearby · tick what rotates; none ticked = blank</small></div>'+
+  QUIET.map(function(o){var path='owned_config.'+o[0];
+   return '<div class="field row" data-field="'+path+'"><label for="'+idOf(path)+'">'+o[1]+'</label>'+
+    '<label class="sw"><input type="checkbox" id="'+idOf(path)+'" data-quiet-check="'+o[0]+'"'+
+    (quietOn(o[0])?' checked':'')+'><span></span></label></div>'}).join('')+
+  (quietOn('quiet_show_text')?text('owned_config.quiet_text','Message','Shown as a screensaver in the rotation · empty shows “No flights nearby”','maxlength="63" placeholder="No flights nearby"'):'')+
+  '</div>'}
 var TEMP=[['celsius','°C'],['fahrenheit','°F']],WIND=[['knots','Knots'],['mph','mph'],['kmh','km/h'],['mps','m/s']],
  VIS=[['auto','Miles in the US, else km'],['miles','Miles'],['kilometers','Kilometres']],CEIL=[['feet','Feet'],['meters','Metres']];
 function weatherCard(){var P='display_config.',w=st.wx||{},src=w.source==='feed'?'from the FlightWall service':w.source==='aviationweather'?'from aviationweather.gov':'';
@@ -370,7 +380,7 @@ function viewDisplay(){var P='display_config.',sleepOn=!!get(st.work,P+'sleep_ti
   (get(st.work,'owned_config.progress_bar')?'<p class="note" style="margin-top:0">'+(get(st.work,'owned_config.flight_source')==='community'?
    'From the positions the wall already has. Flights with no known route show no bar.':
    'The FlightWall service sends no positions, so the wall looks each flight on screen up on adsb.fi, about once a minute. Flights adsb.fi cannot see show no bar.')+'</p>':''))+
- slotsCard()+(quietNow()==='WEATHER'||get(st.work,'owned_config.weather_in_rotation')?weatherCard():'')+'</div>'+
+ slotsCard()+(quietOn('quiet_weather')||get(st.work,'owned_config.weather_in_rotation')?weatherCard():'')+'</div>'+
  '<div class="grid">'+
  card('Brightness','',
   range(P+'brightness_percent',1,100,15,'Brightness','%')+
@@ -1593,9 +1603,10 @@ function wire(root){
    set(st.work,el.dataset.bind,v);
    if(live)el.nextElementSibling.textContent=v+el.dataset.unit;
    changed();if(t==='boolean')render();else if(/\.(name|label)$/.test(el.dataset.bind))heading(el,v||'')})});
- $$('[data-quiet]',root).forEach(function(b){b.onclick=function(){var q=b.dataset.quiet,P='display_config.';
-  set(st.work,P+'loading_template',q==='WEATHER'?'CLOCK':q);
-  if(q==='WEATHER')set(st.work,P+'weather.enabled',true);else if(get(st.work,P+'weather'))set(st.work,P+'weather.enabled',false);
+ $$('[data-quiet-check]',root).forEach(function(el){el.onchange=function(){
+  /* First tick stores the whole set, so the defaults become explicit. */
+  QUIET.forEach(function(o){set(st.work,'owned_config.'+o[0],quietOn(o[0]))});
+  set(st.work,'owned_config.'+el.dataset.quietCheck,el.checked);
   changed();render()}});
  $$('[data-slot]',root).forEach(function(el){el.onchange=function(){var lay=val('display_config.layout_template','DEFAULT'),
    path=el.dataset.slot,slots=get(st.work,'display_config.layout_overrides.area.'+lay+'.slots')||{};

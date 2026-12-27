@@ -274,6 +274,21 @@ bool fw_feed_display(const char *config_json, FwFeedDisplay *out){
             if (cJSON_IsNumber(lm) && (lm->valuedouble == 5 || lm->valuedouble == 15 || lm->valuedouble == 30))
                 out->landed_minutes = (uint8_t)lm->valuedouble;
         }
+        {   /* quiet groups: none stored yet = the pre-quiet behaviour
+             * (HA + YouTube rotate, no big clock); once any quiet_* key is
+             * stored, the stored set is the whole truth (all off = Blank) */
+            static const char *const keys[FW_QUIET_COUNT] = {
+                "quiet_ha", "quiet_youtube", "quiet_matrix", "quiet_clock",
+                "quiet_weather", "quiet_show_text", "quiet_dots"};
+            const cJSON *oc = item(root, "owned_config");
+            bool any = false;
+            for (int i = 0; i < FW_QUIET_COUNT; ++i) any = any || cJSON_IsBool(item(oc, keys[i]));
+            fw_quiet_defaults(&out->quiet);
+            if (any)
+                for (int i = 0; i < FW_QUIET_COUNT; ++i)
+                    out->quiet.on[i] = cJSON_IsTrue(item(oc, keys[i]));
+            copy(out->quiet.text, sizeof out->quiet.text, str(oc, "quiet_text"), "");
+        }
     }
     if (!cJSON_IsObject(dc)) { cJSON_Delete(root); return false; }
     out->has_display_config = true;

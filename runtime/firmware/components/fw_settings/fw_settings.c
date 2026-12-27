@@ -305,11 +305,17 @@ static bool v_stats_url(Ctx *c, const char *f, const cJSON *v){
         if ((unsigned char)s[i] <= 0x20 || (unsigned char)s[i] >= 0x7f) return fail(c, f, "plain ASCII without spaces");
     return true;
 }
+static bool v_quiet_text(Ctx *c, const char *f, const cJSON *v){
+    return (cJSON_IsString(v) && printable(v->valuestring, 63)) || fail(c, f, "at most 63 characters");
+}
 static const Rule OWNED[] = {{"flight_source", v_source}, {"follow_app", v_bool}, {"tracking_source", v_tracking},
                              {"scroll_speed", v_scroll}, {"progress_bar", v_bool}, {"heartbeat_enabled", v_bool},
                              {"weather_station", v_station}, {"tracked_landed_minutes", v_landed},
                              {"vendor_images", v_assets}, {"clock_in_rotation", v_bool},
                              {"weather_in_rotation", v_bool}, {"stats_url", v_stats_url}, {"auto_update", v_bool},
+                             {"quiet_ha", v_bool}, {"quiet_youtube", v_bool}, {"quiet_matrix", v_bool},
+                             {"quiet_clock", v_bool}, {"quiet_weather", v_bool}, {"quiet_show_text", v_bool},
+                             {"quiet_dots", v_bool}, {"quiet_text", v_quiet_text},
                              {NULL, NULL}};
 
 static const Rule REQUEST[] = {{"radius_requests", v_zones}, {"data_filters", v_filters},

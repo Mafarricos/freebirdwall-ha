@@ -129,6 +129,8 @@ keys. Each key given replaces the stored value; `null` removes it (not
 | `tracked_landed_minutes` | 5, 15 (default) or 30: how long a landed tracked flight stays on the community source |
 | `clock_in_rotation`, `weather_in_rotation` | bool, default false: the clock and/or the weather between flights, once a pass through them (at least every 20 s), each for a flight's time but at least 6 s, the weather first (WEATHER.md) |
 | `vendor_images` | `auto` (default) or `off`: keep the vendor's logos, weather icons and aircraft pictures current (UPDATES.md "Vendor images") |
+| `quiet_ha`, `quiet_youtube`, `quiet_matrix`, `quiet_clock`, `quiet_weather`, `quiet_show_text`, `quiet_dots` | bool: groups rotated when no flights are nearby ("When the sky is quiet" checkboxes), each for one dwell; HA shows each active board (Energia/Jardim/Máquinas) for a dwell before the next group. None on = blank. Settings stored before these keys existed default to HA + YouTube on, the rest off (no big clock) |
+| `quiet_text` | at most 63 characters: message shown by the quiet Text group, centred or scrolling; empty shows "No flights nearby" |
 
 A saved change reaches the wall at once: the feed rebuilds its request and
 polls again, and the screens reload their settings. Brightness, display off
