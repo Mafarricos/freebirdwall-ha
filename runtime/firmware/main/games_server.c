@@ -133,6 +133,56 @@ void fw_games_status(char *game, size_t game_cap, char *score, size_t score_cap)
         snprintf(game, game_cap, "pacman");
         snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.pacman.score);
         break;
+    case FW_ARCADE_INVADERS:
+        snprintf(game, game_cap, "invaders");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.invaders.score);
+        break;
+    case FW_ARCADE_FROGGER:
+        snprintf(game, game_cap, "frogger");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.frogger.score);
+        break;
+    case FW_ARCADE_ASTEROIDS:
+        snprintf(game, game_cap, "asteroids");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.asteroids.score);
+        break;
+    case FW_ARCADE_BOMBERMAN:
+        snprintf(game, game_cap, "bomberman");
+        snprintf(score, score_cap, "%u-%u", (unsigned)s_arcade.bomberman.score[0],
+                 (unsigned)s_arcade.bomberman.score[1]);
+        break;
+    case FW_ARCADE_SOKOBAN:
+        snprintf(game, game_cap, "sokoban");
+        snprintf(score, score_cap, "nivel %d/%d", s_arcade.sokoban.level + 1, FW_SOKOBAN_LEVELS);
+        break;
+    case FW_ARCADE_2048:
+        snprintf(game, game_cap, "2048");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.game2048.score);
+        break;
+    case FW_ARCADE_LODE:
+        snprintf(game, game_cap, "lode");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.lode.score);
+        break;
+    case FW_ARCADE_CENTIPEDE:
+        snprintf(game, game_cap, "centipede");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.centipede.score);
+        break;
+    case FW_ARCADE_MINESWEEPER:
+        snprintf(game, game_cap, "minesweeper");
+        snprintf(score, score_cap, "%d/%d", s_arcade.minesweeper.revealed,
+                 FW_MINES_COLS * FW_MINES_ROWS - s_arcade.minesweeper.mines);
+        break;
+    case FW_ARCADE_BOULDER:
+        snprintf(game, game_cap, "boulder");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.boulder.score);
+        break;
+    case FW_ARCADE_MISSILE:
+        snprintf(game, game_cap, "missile");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.missile.score);
+        break;
+    case FW_ARCADE_GALAGA:
+        snprintf(game, game_cap, "galaga");
+        snprintf(score, score_cap, "%lu", (unsigned long)s_arcade.galaga.score);
+        break;
     default:
         break;
     }
@@ -341,7 +391,7 @@ static esp_err_t manifest_handler(httpd_req_t *req){
 }
 
 static esp_err_t send_state(httpd_req_t *req){
-    static const char *const games[] = {"none", "pong", "breakout", "tetris", "snake", "masmorra", "pacman"};
+    static const char *const games[] = {"none", "pong", "breakout", "tetris", "snake", "masmorra", "pacman", "invaders", "frogger", "asteroids", "bomberman", "sokoban", "2048", "lode", "centipede", "minesweeper", "boulder", "missile", "galaga"};
     char body[160];
     int players = 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);

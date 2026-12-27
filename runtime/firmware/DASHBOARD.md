@@ -13,7 +13,8 @@ it shows only **Games**:
   live flights are up (then the flights continue where they were), and gets a
   15 s turn of its own among the demo screens.
 - **Play Pong · 1 player / Pong · 2nd player joins / Play Breakout / Play
-  Tetris / Play Snake** — open the controller (`/play?g=p|j|b|t|s`), which
+  Tetris / Play Snake / Play Prince of Persia / Play Centipede** — open the
+  controller (`/play?g=p|j|b|t|s|m|e`), which
   starts that game as soon as it connects; `g=j` instead joins a Pong game
   already on as the right paddle, without restarting it (it only starts a
   game if the wall is idle).
