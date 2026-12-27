@@ -7,7 +7,7 @@ only Matrix on, everything else off) left the "Unsaved changes" bar up
 forever, and saving anything else silently reverted the quiet choice.
 auto_update had the same hole. The hole hit every quiet combination,
 not just the reported one, so this exercises edits() in node with all
-128 combinations of the seven quiet checkboxes (none on = Blank,
+256 combinations of the eight quiet checkboxes (none on = Blank,
 only Matrix on, all on, and everything between), each saved and read
 back with the wall's answer applied, after which nothing is dirty.
 
@@ -38,12 +38,12 @@ if (helpers && block) {
 
   // Every quiet checkbox key, the quiet message and auto_update must be
   // sendable, or their controls can never be saved.
-  ['quiet_ha','quiet_youtube','quiet_matrix','quiet_clock','quiet_weather',
-   'quiet_show_text','quiet_dots','quiet_text','auto_update']
+  ['quiet_ha','quiet_youtube','quiet_matrix','quiet_rickroll','quiet_clock',
+   'quiet_weather','quiet_show_text','quiet_dots','quiet_text','auto_update']
     .forEach(k => check(EDITABLE.owned_config.includes(k),
                         'EDITABLE.owned_config lists ' + k));
 
-  // Every combination of the seven quiet checkboxes, starting each
+  // Every combination of the eight quiet checkboxes, starting each
   // time from no quiet keys stored yet (defaults HA + YouTube): the
   // first tick stores the whole set. Covers none on (Blank), the
   // reported only-Matrix case, each one alone, all on, and every
@@ -52,9 +52,9 @@ if (helpers && block) {
   // and answers with the full document, reloading base/work from
   // that answer must clear dirty and show the same combination,
   // with unrelated settings kept.
-  const QUIET = ['quiet_ha', 'quiet_youtube', 'quiet_matrix', 'quiet_clock',
-                 'quiet_weather', 'quiet_show_text', 'quiet_dots'];
-  for (let mask = 0; mask < 128; mask++) {
+  const QUIET = ['quiet_ha', 'quiet_youtube', 'quiet_matrix', 'quiet_rickroll',
+                 'quiet_clock', 'quiet_weather', 'quiet_show_text', 'quiet_dots'];
+  for (let mask = 0; mask < 256; mask++) {
     const combo = {};
     QUIET.forEach((k, i) => { combo[k] = !!(mask & (1 << i)); });
     const label = 'quiet mask ' + mask + ' (' +

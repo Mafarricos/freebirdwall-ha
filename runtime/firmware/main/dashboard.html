@@ -1690,7 +1690,7 @@ var EDITABLE={display_config:['layout_template','loading_template','title_text',
  request_config:['radius_requests','data_filters','tracked_flights'],
  owned_config:['flight_source','follow_app','tracking_source','scroll_speed','progress_bar','heartbeat_enabled','weather_station',
   'tracked_landed_minutes','vendor_images','clock_in_rotation','weather_in_rotation','stats_url','auto_update',
-  'quiet_ha','quiet_youtube','quiet_matrix','quiet_clock','quiet_weather','quiet_show_text','quiet_dots','quiet_text']};
+  'quiet_ha','quiet_youtube','quiet_matrix','quiet_rickroll','quiet_clock','quiet_weather','quiet_show_text','quiet_dots','quiet_text']};
 function edits(){var out={};Object.keys(EDITABLE).forEach(function(sec){var a=st.base[sec]||{},b=st.work[sec]||{},e={};
   EDITABLE[sec].forEach(function(k){if(!same(a[k],b[k]))e[k]=b[k]===undefined?null:trim(k,b[k])});
   if(e.radius_requests===null)delete e.radius_requests;
