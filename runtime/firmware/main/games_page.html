@@ -20,7 +20,6 @@ h1{font-size:18px;margin:0}
 #score{font:700 28px/1.2 ui-monospace,Menlo,Consolas,monospace;text-align:center;margin:10px 0 4px;min-height:34px}
 #note{color:var(--dim);text-align:center;font-size:14px;min-height:20px}
 .games{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
-.games #gm{grid-column:span 2}
 button{font:600 17px system-ui,sans-serif;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 10px;touch-action:manipulation}
 button:active{background:#202634}
 button.on{border-color:var(--accent);color:var(--accent)}
@@ -39,6 +38,9 @@ button.on{border-color:var(--accent);color:var(--accent)}
 .keys.s{grid-template-columns:1fr 1fr 1fr}
 .keys.m{grid-template-columns:1fr 1fr 1fr 1fr}
 .keys.m button{min-height:84px}
+.keys.a{grid-template-columns:1fr 1fr 1.2fr 1.2fr}
+.keys.a button{min-height:104px}
+.keys.a .hyper{min-height:58px}
 .keys .wide{font-size:19px}
 .keys .blank{visibility:hidden}
 #serve{background:var(--warm);color:#1a1200;border:0}
@@ -50,11 +52,12 @@ button.on{border-color:var(--accent);color:var(--accent)}
 <header><h1><a href="/" style="color:inherit;text-decoration:none">&#8249; FreeBirdWall Games</a></h1><span id="who">connecting...</span></header>
 <div id="score"></div>
 <div id="note">Pick a game. It plays on the wall.</div>
-<div class="games"><button id="gp">Pong</button><button id="gb">Breakout</button><button id="gt">Tetris</button><button id="gs">Snake</button><button id="gm">Prince of Persia</button></div>
+<div class="games"><button id="gp">Pong</button><button id="gb">Breakout</button><button id="gt">Tetris</button><button id="gs">Snake</button><button id="gm">Prince of Persia</button><button id="ga">Asteroids</button></div>
 <div id="pad" class="idle"><div id="thumb"></div><div id="hint">Drag here to move your paddle</div></div>
 <div class="keys t" id="keys-t"><button data-k="l" aria-label="Left">&#9664;</button><button data-k="o" aria-label="Rotate">&#10227;</button><button data-k="r" aria-label="Right">&#9654;</button><button data-k="d" aria-label="Soft drop">&#9660;</button><button data-k="f" class="wide" style="grid-column:span 2">Drop &#10515;</button></div>
 <div class="keys s" id="keys-s"><span class="blank"></span><button data-k="u" aria-label="Up">&#9650;</button><span class="blank"></span><button data-k="l" aria-label="Left">&#9664;</button><button data-k="d" aria-label="Down">&#9660;</button><button data-k="r" aria-label="Right">&#9654;</button></div>
 <div class="keys m" id="keys-m"><button data-b="1" aria-label="Left">&#9664;</button><button data-b="2" aria-label="Right">&#9654;</button><button data-b="4" aria-label="Jump or climb">&#9650;</button><button data-b="8" aria-label="Drop">&#9660;</button><button data-b="16" class="wide" style="grid-column:span 2">&#9876; Attack</button><button data-b="32" class="wide" style="grid-column:span 2">&#128737; Block</button></div>
+<div class="keys a" id="keys-a"><button data-b="1" aria-label="Rotate left">&#9664;</button><button data-b="2" aria-label="Rotate right">&#9654;</button><button data-b="4" class="wide" aria-label="Thrust">&#9650;<br>THRUST</button><button data-b="16" class="wide" aria-label="Fire">&#9679;<br>FIRE</button><button data-b="32" class="wide hyper" style="grid-column:span 4">HYPERSPACE</button></div>
 <div class="row" id="row"><button id="lo">&#9650;</button><button id="serve">Serve</button><button id="hi">&#9660;</button></div>
 <button id="end">End game</button>
 <script>
@@ -67,19 +70,20 @@ function flush(){timer=0;if(queued!==null&&queued!==last){send(queued);last=queu
 /* first position at once, then at most one every 30 ms (the last one always goes) */
 function target(m){queued=m;if(timer)return;var wait=30-(Date.now()-sentAt);if(wait<=0)flush();else timer=setTimeout(flush,wait)}
 function vertical(){return game==='pong'||game==='none'}
-function cellGame(){return game==='tetris'||game==='snake'||game==='masmorra'}
+function cellGame(){return game==='tetris'||game==='snake'||game==='masmorra'||game==='asteroids'}
 function layout(){var o=vertical()?'v':'h';if(o!==orient){orient=o;thumb.style.top='';thumb.style.left=''}
  pad.className=(vertical()?'':'h')+(game==='none'?' idle':'');
  pad.style.display=cellGame()?'none':'';
  $('keys-t').className='keys t'+(game==='tetris'?' on':'');
  $('keys-s').className='keys s'+(game==='snake'?' on':'');
  $('keys-m').className='keys m'+(game==='masmorra'?' on':'');
+ $('keys-a').className='keys a'+(game==='asteroids'?' on':'');
  $('lo').style.display=$('hi').style.display=cellGame()?'none':'';
  $('row').className='row'+(cellGame()?' solo':'');
  $('lo').innerHTML=vertical()?'&#9650;':'&#9664;';$('hi').innerHTML=vertical()?'&#9660;':'&#9654;';
  $('gp').className=game==='pong'?'on':'';$('gb').className=game==='breakout'?'on':'';
  $('gt').className=game==='tetris'?'on':'';$('gs').className=game==='snake'?'on':'';
- $('gm').className=game==='masmorra'?'on':''}
+ $('gm').className=game==='masmorra'?'on':'';$('ga').className=game==='asteroids'?'on':''}
 /* the marker stays inside the pad: its far edge reaches the pad's edge at 0 and 1 */
 function place(fx,fy){if(vertical())thumb.style.top='calc('+(fy*100)+'% - '+(fy*44)+'px)';
  else thumb.style.left='calc('+(fx*100)+'% - '+(fx*60)+'px)'}
@@ -113,14 +117,16 @@ function heldButton(b){var bit=+b.getAttribute('data-b');
  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){b.addEventListener(ev,off)})}
 Array.prototype.forEach.call(document.querySelectorAll('.keys button[data-b]'),heldButton);
 document.addEventListener('keydown',function(e){
- if(game==='masmorra'){var bit={ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8}[e.key]||(e.key==='x'?16:e.key==='c'?32:0);
+ if(game==='masmorra'||game==='asteroids'){var bit={ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8}[e.key]||(e.key==='x'||e.key===' '?16:e.key==='c'?32:0);
+  if(game==='asteroids'&&e.key==='ArrowDown')bit=32;
   if(bit){e.preventDefault();if(!(heldMask&bit)){heldMask|=bit;send('B '+heldMask)}}return}
  var k={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'}[e.key];
  if(k&&(cellGame())){e.preventDefault();send('K '+(game==='tetris'&&k==='u'?'o':k))}
  else if(e.key===' '){e.preventDefault();send('A')}});
 document.addEventListener('keyup',function(e){
- if(game!=='masmorra')return;
- var bit={ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8}[e.key]||(e.key==='x'?16:e.key==='c'?32:0);
+ if(game!=='masmorra'&&game!=='asteroids')return;
+ var bit={ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8}[e.key]||(e.key==='x'||e.key===' '?16:e.key==='c'?32:0);
+ if(game==='asteroids'&&e.key==='ArrowDown')bit=32;
  if(bit&&(heldMask&bit)){heldMask&=~bit;send('B '+heldMask)}});
 $('serve').addEventListener('click',function(){send('A')});
 $('gp').addEventListener('click',function(){send('G p')});
@@ -128,11 +134,12 @@ $('gb').addEventListener('click',function(){send('G b')});
 $('gt').addEventListener('click',function(){send('G t')});
 $('gs').addEventListener('click',function(){send('G s')});
 $('gm').addEventListener('click',function(){heldMask=0;send('G m')});
+$('ga').addEventListener('click',function(){heldMask=0;send('G a')});
 $('end').addEventListener('click',function(){send('X')});
 function show(s){game=s.game;you=s.you;layout();
  var side=game==='pong'?(you===0?'left paddle':'right paddle'):'player '+(you+1);
  $('who').textContent=you<0?'watching (2 players max)':'you: '+side+' · '+s.players+' on';
- $('serve').textContent=s.phase==='over'?'Restart':game==='tetris'?'Drop':game==='snake'||game==='masmorra'?'Start':'Serve';
+ $('serve').textContent=s.phase==='over'?'Restart':game==='tetris'?'Drop':game==='snake'||game==='masmorra'||game==='asteroids'?'Start':'Serve';
  var sc='',note='';
  if(game==='pong'){sc=s.score[0]+' : '+s.score[1];
   note=s.phase==='over'?'Game over — Restart to play again':s.phase==='ready'?'Serve when ready':(s.players<2?'Playing the computer — a 2nd phone can join as the right paddle':'2 players')}
@@ -146,6 +153,9 @@ function show(s){game=s.game;you=s.you;layout();
   sc='♥'.repeat(s.hp)+'  '+mm+':'+ss+'  level '+s.room+'/4';
   note=s.phase==='over'?(s.won?'You escaped! Restart to play again':'Game over — Restart to play again')
    :'Run, jump and climb to the gate. ▲ jump/climb, ▼ drop, ⚔ attack, 🛡 block the guard.'}
+ else if(game==='asteroids'){sc=s.score+'  ♥'+s.lives+'  L'+s.level;
+  note=s.phase==='over'?'Game over — Restart to play again'
+   :'◀ ▶ turn, ▲ thrust, ● fire. Hyperspace jumps somewhere random — mind where you land!'}
  else note='Pick a game. It plays on the wall.';
  if(joinNote&&game!=='pong')note=joinNote;
  if(sc!==lastScore&&lastScore&&navigator.vibrate)navigator.vibrate(25);lastScore=sc;
@@ -154,7 +164,7 @@ function show(s){game=s.game;you=s.you;layout();
 /* opened from the dashboard's Play buttons: start that game once.
    g=j is Pong's second player: join the game already on without restarting
    it (start one only if the wall is idle; never hijack another game). */
-var autostart=(/[?&]g=([pbtsjm])/.exec(location.search)||[])[1],joinNote='';
+var autostart=(/[?&]g=([pbtsjma])/.exec(location.search)||[])[1],joinNote='';
 function connect(){$('who').textContent='connecting...';
  ws=new WebSocket('ws://'+location.host+'/ws');
  ws.onopen=function(){if(autostart&&autostart!=='j'){send('G '+autostart);autostart=null;history.replaceState(null,'','/play')}};
