@@ -629,7 +629,7 @@ function viewAirports(){var list=st.aliasWork,anchors=get(st.work,'display_confi
  '</div>'}
 
 /* ------------------------------------------------------------ Games (works signed in or not) */
-function viewGames(){return card('Games','Pong, Breakout, Tetris, Snake, Prince of Persia and Pac-Man on the wall, played from a phone.',
+function viewGames(){return card('Games','18 games on the wall, played from a phone.',
  '<div class="field row"><label for="rot">“Scan to play” between screens<small>A QR to the controller, 15 s every 2 minutes</small></label><label class="sw"><input type="checkbox" id="rot" disabled><span></span></label></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=p">Play Pong · 1 player</a><a class="btn" href="/play?g=j">Pong · 2nd player joins</a></div>'+
  '<p class="note">Pong 2 players: the first phone is the left paddle (against the computer until someone joins); open “2nd player joins” on a second phone to take the right paddle without restarting the game.</p>'+
@@ -638,15 +638,12 @@ function viewGames(){return card('Games','Pong, Breakout, Tetris, Snake, Prince 
  '<div class="btns fill"><a class="btn primary" href="/play?g=i">Play Space Invaders</a></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=f">Play Frogger</a></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=a">Play Asteroids</a></div>'+
- '<div class="btns fill"></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=o">Play Bomberman · 1 player</a><a class="btn" href="/play?g=n">Bomberman · 2nd player joins</a></div>'+
  '<p class="note">Bomberman 2 players: the first phone is P1 (against the computer until someone joins); open “2nd player joins” on a second phone to take P2 mid-round without restarting. D-pad + BOMB, first to 3 rounds.</p>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=k">Play Sokoban</a><a class="btn primary" href="/play?g=2">Play 2048</a></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=l">Play Lode Runner</a></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=e">Play Centipede</a></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=w">Play Minesweeper</a><a class="btn primary" href="/play?g=d">Play Boulder Dash</a></div>'+
- '<div class="btns fill"></div>'+
- '<div class="btns fill"></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=r">Play Missile Command</a><a class="btn primary" href="/play?g=g">Play Galaga</a></div>'+
  '<p class="note">Tetris is turned sideways on the wall (tilt your head left): pieces fall to the right, score and next piece on the right.</p>'+
  '<div class="btns fill"><button type="button" class="btn" id="qr">Show the QR on the wall · 30 s</button></div>'+
@@ -1665,7 +1662,8 @@ function wire(root){
  var lr=$('#log-refresh',root);if(lr){lr.onclick=logLoad;$('#log-copy',root).onclick=function(){var t=$('#log').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast('Copied')},function(){toast('Select the text to copy')})};
    var ll=$('#log-live',root);ll.checked=st.logLive;ll.onchange=function(){st.logLive=ll.checked};logLoad()}
  if($('#mem',root))api('/api/memory').then(function(m){var k=function(b){return Math.round(b/1024)+' KB'},el=$('#mem');
-   if(el)el.textContent='Memory: '+k(m.free)+' free, lowest '+k(m.min_free)+' since it started, largest block '+k(m.largest)}).catch(function(){});
+   var ok=m&&isFinite(m.free)&&isFinite(m.min_free)&&isFinite(m.largest);
+   if(el)el.textContent=ok?'Memory: '+k(m.free)+' free, lowest '+k(m.min_free)+' since it started, largest block '+k(m.largest):'Memory: not available right now'}).catch(function(){});
  var so2=$('#signout',root);if(so2)so2.onclick=function(){signedOut();toast('Signed out')};
  var se=$('#signout-all',root);if(se)se.onclick=function(){if(!confirm('Sign out every browser? Each will need a new code from the wall.'))return;
    api('/api/pair/forget',{method:'POST'}).then(function(){signedOut();toast('Signed out everywhere')}).catch(failed)};

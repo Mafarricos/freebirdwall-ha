@@ -468,7 +468,7 @@ bool fw_games_start(void){
     c.server_port = FW_GAMES_PORT;
     c.ctrl_port = 32772;
     c.max_open_sockets = MAX_CLIENTS + 2;    /* the phones' game connections stay; the rest for pages */
-    c.max_uri_handlers = 40;
+    c.max_uri_handlers = 48;    /* 7 routes + /ws here + 34 dashboard API routes = 42; 40 silently dropped /api/mqtt */
     c.stack_size = 6144;                      /* settings edits parse JSON */
     c.lru_purge_enable = true;
     c.backlog_conn = 2;                       /* connections waiting to be accepted hold their requests' memory */
@@ -477,8 +477,16 @@ bool fw_games_start(void){
         fw_mem_report("games_server_failed", NULL);
         return false;
     }
-    for (size_t i = 0; i < sizeof routes / sizeof routes[0]; ++i) httpd_register_uri_handler(s_server, &routes[i]);
-    httpd_register_uri_handler(s_server, &ws);
+    {
+        int failed = httpd_register_uri_handler(s_server, &ws) != ESP_OK;
+        char extra[32];
+        for (size_t i = 0; i < sizeof routes / sizeof routes[0]; ++i)
+            failed += httpd_register_uri_handler(s_server, &routes[i]) != ESP_OK;
+        if (failed) {   /* a full handler table must not fail silently again */
+            snprintf(extra, sizeof extra, "\"uri_handlers_failed\":%d", failed);
+            fw_mem_report("games_uri_handlers_failed", extra);
+        }
+    }
     fw_dashboard_api_register(s_server);
     {
         static const esp_timer_create_args_t tick = {.callback = status_tick, .name = "fw_games"};
