@@ -13,6 +13,7 @@
 #include "fw_flight.h"
 #include "fw_sync.h"
 #include "fw_weather.h"
+#include "fw_quiet.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -108,6 +109,7 @@ typedef struct {
     bool weather_in_rotation;        /* owned_config.weather_in_rotation: the weather between flights (fetched for it) */
     bool vendor_images;              /* owned_config.vendor_images, default "auto": keep the vendor's images current */
     uint8_t landed_minutes;          /* owned_config.tracked_landed_minutes: 5, 15 or 30; 0 = the default (15) */
+    FwQuiet quiet;                   /* owned_config.quiet_*: groups shown with no flights nearby */
 } FwFeedDisplay;
 
 /* Returns false when the JSON has no display_config. */

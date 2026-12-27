@@ -174,6 +174,10 @@ TESTS = {
         'sources': [HERE / 'test_ha_format.c'],
         'includes': [FIRMWARE / 'main'],
     },
+    'test_quiet': {
+        'sources': [HERE / 'test_quiet.c'],
+        'includes': [FIRMWARE / 'components/fw_feed/include'],
+    },
     'test_net_watch': {
         'sources': [HERE / 'test_net_watch.c'],
         'includes': [FIRMWARE / 'main'],

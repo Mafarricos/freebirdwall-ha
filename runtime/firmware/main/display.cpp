@@ -566,11 +566,15 @@ void weather_release(){
 
 /* Draws the weather when it should show; false for the clock (or the text).
  * between: asked for as a break in the flights' rotation (weather_in_rotation). */
-bool weather_screen(const FwSurface *s, bool enter, bool between = false){
+bool weather_screen(const FwSurface *s, bool enter, bool between = false, bool quiet = false){
     const FwFeedDisplay *d = &s_live_display;
     uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
     int64_t now = (int64_t)std::time(nullptr);
-    if (!(between ? d->weather_in_rotation : d->weather_enabled)) { if (s_wxs) weather_release(); return false; }
+    if (!(quiet ? d->quiet.on[FW_QUIET_WEATHER]
+                : between ? d->weather_in_rotation : d->weather_enabled)) {
+        if (s_wxs) weather_release();
+        return false;
+    }
     if (!s_wxs) {
         FwMemSnapshot m;
         fw_mem_snapshot(&m);
@@ -731,54 +735,192 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
     });
 }
 
-/* No flights: the stored loading_template (TEXT "No flights...", CLOCK,
- * BLANK, ELLIPSIS); with CLOCK, the weather instead when there is some. */
-int s_idle_ha_board = -1;
-uint32_t s_idle_ha_until, s_idle_ha_drawn_ok;
+/* No flights: rotate the quiet groups the owner switched on
+ * (owned_config.quiet_*): HA boards (each active board one dwell), YouTube,
+ * Matrix rain, Clock, Weather, Text message, Dots. None on = Blank.
+ * Settings stored before quiet_* existed default to HA + YouTube, which is
+ * what the wall did before (fw_quiet_defaults). */
+int s_quiet_group = -1;          /* FW_QUIET_* on screen, -1 = none/blank */
+int s_quiet_board = -1;          /* HA/YouTube board on screen */
+int s_quiet_ha_left = 0;         /* HA boards still to show this pass */
+uint32_t s_quiet_until, s_quiet_drawn_ok, s_quiet_anim_at;
+
+uint32_t quiet_rng_state = 0x9e3779b9u;
+uint32_t quiet_rng(){ quiet_rng_state ^= quiet_rng_state << 13; quiet_rng_state ^= quiet_rng_state >> 17;
+                      quiet_rng_state ^= quiet_rng_state << 5; return quiet_rng_state; }
+
+/* Matrix rain: columns of green glyphs falling with a fading trail.
+ * State is a few dozen bytes; redrawn at ~11 fps while it shows. */
+struct MatrixCol { int16_t head; uint8_t speed, len, seed; };
+MatrixCol s_matrix[21];
+bool s_matrix_on = false;
+void matrix_draw(const FwSurface *s, bool enter){
+    static const char glyphs[] = "0123456789ABCDEFXYZ<>=+*#$%&@!?/\\|";
+    if (enter || !s_matrix_on) {
+        for (auto &c : s_matrix) {
+            c.head = -(int16_t)(quiet_rng() % 64);
+            c.speed = (uint8_t)(2 + quiet_rng() % 4);
+            c.len = (uint8_t)(4 + quiet_rng() % 9);
+            c.seed = (uint8_t)quiet_rng();
+        }
+        s_matrix_on = true;
+    }
+    draw_atomic(s, [&](const FwSurface *dst){
+        fw_clear(dst);
+        for (int i = 0; i < 21; ++i) {
+            MatrixCol &c = s_matrix[i];
+            for (int k = 0; k < c.len; ++k) {
+                int y = c.head - k * 8;
+                if (y < -8 || y >= Height) continue;
+                char g[2] = {glyphs[(c.seed + k * 7 + (c.head >> 3)) %
+                                     (sizeof glyphs - 1)], '\0'};
+                uint8_t v = k == 0 ? 255 : (uint8_t)(200 - k * 160 / c.len);
+                fw_text_draw(dst, i * 6 + 1, y, g,
+                             k == 0 ? FwRgb{180, 255, 180} : FwRgb{0, v, (uint8_t)(v / 4)}, 1);
+            }
+            c.head = (int16_t)(c.head + c.speed);
+            if (c.head - c.len * 8 > Height) {
+                c.head = -(int16_t)(quiet_rng() % 40);
+                c.speed = (uint8_t)(2 + quiet_rng() % 4);
+                c.len = (uint8_t)(4 + quiet_rng() % 9);
+                c.seed = (uint8_t)quiet_rng();
+            }
+        }
+    });
+}
+
+/* Quiet Text: the owner's message, centred when it fits, scrolling when long. */
+void quiet_text_draw(const FwSurface *s, uint32_t now){
+    const char *msg = fw_quiet_text(&s_live_display.quiet);
+    int w2 = fw_text_width(msg, 2);
+    draw_atomic(s, [&](const FwSurface *dst){
+        fw_clear(dst);
+        if (w2 <= Width - 4) {
+            fw_text_draw(dst, (Width - w2) / 2, 24, msg, FwRgb{255, 255, 255}, 2);
+        } else {
+            int w1 = fw_text_width(msg, 1);
+            int span = w1 + Width;
+            int x = Width - (int)((now / 40) % (uint32_t)span);
+            fw_text_draw(dst, x, 28, msg, FwRgb{255, 255, 255}, 1);
+        }
+    });
+}
+
+bool quiet_group_ready(int g, uint32_t now){
+    switch (g) {
+    case FW_QUIET_HA:
+        for (int b = 0; b < FW_HA_YOUTUBE; ++b)
+            if (fw_ha_board_ready(&s_ha_snap, b, now)) return true;
+        return false;
+    case FW_QUIET_YOUTUBE: return fw_ha_board_ready(&s_ha_snap, FW_HA_YOUTUBE, now);
+    case FW_QUIET_CLOCK: return clock_set();
+    case FW_QUIET_WEATHER: return true;   /* weather_screen decides; skip on failure below */
+    default: return true;
+    }
+}
+
+/* Draw group g afresh; false when it cannot show now (weather with no report). */
+bool quiet_group_draw(const FwSurface *s, int g, uint32_t now){
+    if (g != FW_QUIET_WEATHER && s_wxs) weather_release();
+    switch (g) {
+    case FW_QUIET_HA: case FW_QUIET_YOUTUBE: {
+        int b = g == FW_QUIET_YOUTUBE ? FW_HA_YOUTUBE : -1;
+        if (g == FW_QUIET_HA) {
+            /* next ready HA board in order, wrapping within the group */
+            int from = s_quiet_board >= 0 && s_quiet_board < FW_HA_YOUTUBE ? s_quiet_board + 1 : 0;
+            for (int k = 0; k < FW_HA_YOUTUBE && b < 0; ++k) {
+                int cand = (from + k) % FW_HA_YOUTUBE;
+                if (fw_ha_board_ready(&s_ha_snap, cand, now)) b = cand;
+            }
+        }
+        if (b < 0) return false;
+        s_quiet_board = b;
+        s_quiet_drawn_ok = s_ha_snap.last_ok_ms;
+        ha_board_draw(s, b, s_ha_snap);
+        return true;
+    }
+    case FW_QUIET_MATRIX: matrix_draw(s, true); s_quiet_anim_at = now; return true;
+    case FW_QUIET_CLOCK: clock_enter(s); return true;
+    case FW_QUIET_WEATHER: return weather_screen(s, true, false, true);
+    case FW_QUIET_TEXT: quiet_text_draw(s, now); s_quiet_anim_at = now; return true;
+    case FW_QUIET_DOTS:
+        draw_atomic(s, [&](const FwSurface *dst){
+            fw_clear(dst);
+            fw_text_draw(dst, (Width - fw_text_width("...", 2)) / 2, 24, "...",
+                         FwRgb{255, 255, 255}, 2);
+        });
+        return true;
+    default: return false;
+    }
+}
 
 void live_empty(const FwSurface *s, bool enter){
-    const char *t = s_live_display.loading;
-    bool was_weather = s_wx_on;
-    /* Idle: rotate through enabled HA boards using dwell_ms (no clock between each). */
-    {
-        uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
-        uint32_t dwell = s_live_rotation.dwell_ms >= 3000 ? s_live_rotation.dwell_ms : 10000;
-        if (!ha_any_ready(now, nullptr)) {
-            s_idle_ha_board = -1;
-        } else if ((int32_t)(now - s_idle_ha_until) >= 0) {
-            int b = ha_pick_board(&s_ha_snap, now);
-            if (b >= 0) {
-                s_idle_ha_board = b;
-                s_idle_ha_until = now + dwell;
-                s_idle_ha_drawn_ok = s_ha_snap.last_ok_ms;
-                if (s_wxs) weather_release();
-                ha_board_draw(s, b, s_ha_snap);
-                return;
-            }
+    const FwQuiet &q = s_live_display.quiet;
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    uint32_t dwell = s_live_rotation.dwell_ms >= 3000 ? s_live_rotation.dwell_ms : 10000;
+    fw_ha_get_snapshot(&s_ha_snap);
+    if (enter) { s_quiet_group = -1; s_quiet_until = 0; }
+
+    bool advance = s_quiet_group < 0 || (int32_t)(now - s_quiet_until) >= 0 ||
+                   !q.on[s_quiet_group] || !quiet_group_ready(s_quiet_group, now);
+    if (advance) {
+        /* HA shows each active board for one dwell before the next group */
+        if (s_quiet_group == FW_QUIET_HA && q.on[FW_QUIET_HA] &&
+            (int32_t)(now - s_quiet_until) >= 0 && s_quiet_ha_left > 1 &&
+            quiet_group_ready(FW_QUIET_HA, now)) {
+            --s_quiet_ha_left;
+            if (quiet_group_draw(s, FW_QUIET_HA, now)) { s_quiet_until = now + dwell; return; }
         }
-        if (s_idle_ha_board >= 0) {
-            if (!fw_ha_board_ready(&s_ha_snap, s_idle_ha_board, now)) {
-                s_idle_ha_board = -1;
-                enter = true;
-            } else {
-                if (enter || s_ha_snap.last_ok_ms != s_idle_ha_drawn_ok ||
-                    ha_clock_minute() != s_ha_drawn_minute) {
-                    s_idle_ha_drawn_ok = s_ha_snap.last_ok_ms;
-                    ha_board_draw(s, s_idle_ha_board, s_ha_snap);
-                }
-                return;
+        bool ready[FW_QUIET_COUNT];
+        for (int i = 0; i < FW_QUIET_COUNT; ++i) ready[i] = quiet_group_ready(i, now);
+        int after = s_quiet_group;
+        int g = -1;
+        for (int tries = 0; tries < FW_QUIET_COUNT; ++tries) {
+            g = fw_quiet_next(&q, ready, after);
+            if (g < 0) break;
+            if (g == FW_QUIET_HA) {
+                s_quiet_board = -1;
+                s_quiet_ha_left = 0;
+                for (int b = 0; b < FW_HA_YOUTUBE; ++b)
+                    if (fw_ha_board_ready(&s_ha_snap, b, now)) ++s_quiet_ha_left;
             }
+            if (quiet_group_draw(s, g, now)) break;
+            ready[g] = false;              /* e.g. weather with no fresh report */
+            after = g;
+            g = -1;
         }
+        s_quiet_group = g;
+        s_quiet_until = now + dwell;
+        if (g < 0) {                       /* nothing on/ready: Blank */
+            if (s_wxs) weather_release();
+            s_matrix_on = false;
+            fw_clear(s);
+        }
+        return;
     }
 
-    if (!std::strcmp(t, "CLOCK") && weather_screen(s, enter)) return;
-    if (s_wxs) weather_release();
-    if (was_weather) enter = true;                 /* back to the clock: draw it afresh */
-    if (!std::strcmp(t, "CLOCK") && clock_set()) {
-        if (enter) clock_enter(s); else clock_refresh(s);
-    } else if (enter) {
-        if (!std::strcmp(t, "BLANK")) fw_clear(s);
-        else fw_screen_message(s, &s_live_frame, !std::strcmp(t, "ELLIPSIS") ? "..." : "No flights...");
+    /* Same group still showing: refresh what moves. */
+    switch (s_quiet_group) {
+    case FW_QUIET_HA: case FW_QUIET_YOUTUBE:
+        if (s_ha_snap.last_ok_ms != s_quiet_drawn_ok || ha_clock_minute() != s_ha_drawn_minute) {
+            s_quiet_drawn_ok = s_ha_snap.last_ok_ms;
+            ha_board_draw(s, s_quiet_board, s_ha_snap);
+        }
+        break;
+    case FW_QUIET_MATRIX:
+        if (now - s_quiet_anim_at >= 90) { matrix_draw(s, false); s_quiet_anim_at = now; }
+        break;
+    case FW_QUIET_CLOCK: clock_refresh(s); break;
+    case FW_QUIET_WEATHER:
+        if (!weather_screen(s, false, false, true)) s_quiet_until = now;  /* advance next tick */
+        break;
+    case FW_QUIET_TEXT:
+        if (fw_text_width(fw_quiet_text(&q), 2) > Width - 4 && now - s_quiet_anim_at >= 40) {
+            quiet_text_draw(s, now);
+            s_quiet_anim_at = now;
+        }
+        break;
+    default: break;
     }
 }
 
