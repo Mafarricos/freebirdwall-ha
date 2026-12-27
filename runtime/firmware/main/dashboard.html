@@ -629,17 +629,18 @@ function viewAirports(){var list=st.aliasWork,anchors=get(st.work,'display_confi
  '</div>'}
 
 /* ------------------------------------------------------------ Games (works signed in or not) */
-function viewGames(){return card('Games','Pong, Breakout, Tetris, Snake, Prince of Persia and Space Invaders on the wall, played from a phone.',
+function viewGames(){return card('Games','Pong, Breakout, Tetris, Snake, Prince of Persia and Pac-Man on the wall, played from a phone.',
  '<div class="field row"><label for="rot">“Scan to play” between screens<small>A QR to the controller, 15 s every 2 minutes</small></label><label class="sw"><input type="checkbox" id="rot" disabled><span></span></label></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=p">Play Pong · 1 player</a><a class="btn" href="/play?g=j">Pong · 2nd player joins</a></div>'+
  '<p class="note">Pong 2 players: the first phone is the left paddle (against the computer until someone joins); open “2nd player joins” on a second phone to take the right paddle without restarting the game.</p>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=b">Play Breakout</a><a class="btn primary" href="/play?g=t">Play Tetris</a><a class="btn primary" href="/play?g=s">Play Snake</a></div>'+
- '<div class="btns fill"><a class="btn primary" href="/play?g=m">Play Prince of Persia</a><a class="btn primary" href="/play?g=i">Play Space Invaders</a></div>'+
+ '<div class="btns fill"><a class="btn primary" href="/play?g=m">Play Prince of Persia</a><a class="btn primary" href="/play?g=c">Play Pac-Man</a></div>'+
+ '<div class="btns fill"><a class="btn primary" href="/play?g=i">Play Space Invaders</a></div>'+
  '<p class="note">Tetris is turned sideways on the wall (tilt your head left): pieces fall to the right, score and next piece on the right.</p>'+
  '<div class="btns fill"><button type="button" class="btn" id="qr">Show the QR on the wall · 30 s</button></div>'+
  '<p class="note" id="gstate">&nbsp;</p>')}
 function gamesShow(s){st.games=s;var rot=$('#rot'),gs=$('#gstate');if(!rot)return;rot.checked=!!s.in_rotation;rot.disabled=false;
- var g=s.game==='pong'?'Pong':s.game==='breakout'?'Breakout':s.game==='tetris'?'Tetris':s.game==='snake'?'Snake':s.game==='masmorra'?'Prince of Persia':s.game==='invaders'?'Space Invaders':'';
+ var g=s.game==='pong'?'Pong':s.game==='breakout'?'Breakout':s.game==='tetris'?'Tetris':s.game==='snake'?'Snake':s.game==='masmorra'?'Prince of Persia':s.game==='pacman'?'Pac-Man':s.game==='invaders'?'Space Invaders':'';
  gs.textContent=(g?'Playing '+g+' · '+s.players+' phone'+(s.players===1?'':'s'):'No game on')+(s.qr_showing?' · QR on the wall':'')}
 function gamesWire(){var rot=$('#rot'),qr=$('#qr');if(!rot)return;
  if(st.games)gamesShow(st.games);api('/api/games').then(gamesShow).catch(function(){$('#gstate').textContent='The wall did not answer'});
@@ -842,7 +843,6 @@ function viewStats(){return '<div id="stats"><section class="card"><p class="mut
 /* bars: [{label,value,watched 0..1}] for every slot, null value = not watched */
 function chart(bars,every){var W=320,H=120,top=6,base=96,n=bars.length,bw=W/n,max=1;
  bars.forEach(function(b){if(b.value>max)max=b.value});
- var g='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">';
  g+='<line x1="0" y1="'+base+'" x2="'+W+'" y2="'+base+'" stroke="var(--line)"/>';
  bars.forEach(function(b,i){var x=i*bw;
   if(b.value==null){g+='<rect x="'+x+'" y="'+top+'" width="'+(bw+0.5)+'" height="'+(base-top)+'" fill="var(--line)" opacity="0.55"><title>'+esc(b.label)+': not watched</title></rect>'}
@@ -1689,7 +1689,8 @@ var EDITABLE={display_config:['layout_template','loading_template','title_text',
   'flight_display_seconds','flight_identity','weather','layout_overrides'],
  request_config:['radius_requests','data_filters','tracked_flights'],
  owned_config:['flight_source','follow_app','tracking_source','scroll_speed','progress_bar','heartbeat_enabled','weather_station',
-  'tracked_landed_minutes','vendor_images','clock_in_rotation','weather_in_rotation','stats_url']};
+  'tracked_landed_minutes','vendor_images','clock_in_rotation','weather_in_rotation','stats_url','auto_update',
+  'quiet_ha','quiet_youtube','quiet_matrix','quiet_rickroll','quiet_clock','quiet_weather','quiet_show_text','quiet_dots','quiet_text']};
 function edits(){var out={};Object.keys(EDITABLE).forEach(function(sec){var a=st.base[sec]||{},b=st.work[sec]||{},e={};
   EDITABLE[sec].forEach(function(k){if(!same(a[k],b[k]))e[k]=b[k]===undefined?null:trim(k,b[k])});
   if(e.radius_requests===null)delete e.radius_requests;

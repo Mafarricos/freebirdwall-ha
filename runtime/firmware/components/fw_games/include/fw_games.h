@@ -1,6 +1,6 @@
 #ifndef FW_GAMES_H
 #define FW_GAMES_H
-/* Pong, Breakout, Tetris, Snake, Prince of Persia and Space Invaders for the panel (OWNED-FIRMWARE-PLAN.md
+/* Pong, Breakout, Tetris, Snake, Prince of Persia and Pac-Man for the panel (OWNED-FIRMWARE-PLAN.md
  * "Extras"). Not in the stock firmware: these are owned additions, played
  * from a phone over Wi-Fi because the board has no buttons.
  *
@@ -254,6 +254,84 @@ void fw_masmorra_draw(const FwMasmorra *g, const FwSurface *s);
  * Exposed for tests. */
 char fw_masmorra_tile(int room, int col, int row);
 
+/* ------------------------------------------------------------ Pac-Man */
+
+/* The classic maze chase, redrawn for the wide panel at the owner's
+ * request for his own wall (sprites drawn for this project, no original
+ * assets): a 32x14 maze of 4 px cells under an 8 px HUD strip fills the
+ * panel, with a side tunnel, a ghost house, 178 dots and four power
+ * pellets. Positions are in 1/256 cell; direction changes happen on cell
+ * centres, so a seed and an input sequence replay the same game. The
+ * four ghosts keep their classic personalities (chaser, ambusher,
+ * flanker, shy) with scatter/chase waves, a frightened mode from the
+ * power pellets, eyes that find their way home, a bonus fruit, three
+ * lives (an extra at 10000) and quicker levels. No allocation. */
+#define FW_PACMAN_COLS 32
+#define FW_PACMAN_ROWS 14
+#define FW_PACMAN_CELL 4
+#define FW_PACMAN_TOP 8             /* HUD strip, panel px */
+#define FW_PACMAN_GHOSTS 4
+#define FW_PACMAN_LIVES 3
+#define FW_PACMAN_DOTS 178          /* dots + power pellets a level */
+#define FW_PACMAN_EXTRA_LIFE 10000
+
+/* Headings, in the classic tie-break preference order. */
+enum { FW_PAC_UP = 0, FW_PAC_LEFT, FW_PAC_DOWN, FW_PAC_RIGHT };
+
+typedef enum {
+    FW_PAC_GHOST_HOUSE,             /* waiting for its release */
+    FW_PAC_GHOST_LEAVING,           /* on its way out of the house */
+    FW_PAC_GHOST_ACTIVE,
+    FW_PAC_GHOST_EYES,              /* eaten: heading home */
+    FW_PAC_GHOST_ENTERING,          /* eyes at the door, going in */
+} FwPacGhostState;
+
+typedef struct {
+    int32_t x, y;                   /* 1/256 cell, cell centres are whole cells */
+    int8_t dir;                     /* FW_PAC_* */
+    uint8_t state;                  /* FwPacGhostState */
+    int timer;                      /* HOUSE: ticks until release */
+} FwPacGhost;
+
+typedef struct {
+    int width, height;
+    uint32_t rng;
+    FwGamePhase phase;
+    uint32_t score;
+    int lives, level;
+    uint32_t dots[FW_PACMAN_ROWS];  /* bit c: a dot (or power pellet) left in column c */
+    int dots_left;
+    int32_t pac_x, pac_y;           /* 1/256 cell */
+    int8_t pac_dir, want_dir;       /* FW_PAC_*; want is the buffered turn */
+    bool pac_stopped;               /* against a wall */
+    FwPacGhost ghost[FW_PACMAN_GHOSTS];
+    int frightened;                 /* ticks of frightened mode left */
+    int chain;                      /* ghosts eaten in this frightened spell */
+    int mode;                       /* 0 scatter, 1 chase */
+    int mode_index;                 /* which wave of the schedule */
+    int mode_timer;                 /* ticks left in this wave */
+    int wait;                       /* READY: ticks until it starts */
+    int dying;                      /* ticks of the death animation left */
+    int fruit_timer;                /* ticks the bonus fruit stays, 0 = none */
+    int fruit_shown;                /* fruits offered this level (at 70 / 140 dots) */
+    bool extra_life;                /* the 10000-point life has been given */
+    uint8_t prev_held;              /* for held-direction edges */
+    uint32_t ticks;
+} FwPacman;
+
+void fw_pacman_init(FwPacman *g, int width, int height, uint32_t seed);
+void fw_pacman_tick(FwPacman *g, const FwGameInput *in);   /* uses p[0] key + held */
+void fw_pacman_draw(const FwPacman *g, const FwSurface *s);
+/* Maze tile: '#'=wall '.'=dot 'o'=power pellet '-'=ghost-house door
+ * ' '=empty corridor (tunnel / house). Out of range is '#' except the
+ * tunnel mouths. Exposed for tests. */
+char fw_pacman_tile(int col, int row);
+/* Speeds in 1/256 cell a tick, and frightened ticks, at a level. */
+int fw_pacman_pac_speed(int level);
+int fw_pacman_ghost_speed(int level);
+int fw_pacman_fright_ticks(int level);
+
+
 /* ------------------------------------------------------------ Invaders */
 
 /* Space Invaders for the owner's own wall, sprites drawn for this project:
@@ -314,6 +392,7 @@ int fw_invaders_invader_y(const FwInvaders *g, int row);
 int fw_invaders_shield_x(const FwInvaders *g, int i);
 /* Ticks between march steps with this many invaders left at this level. */
 int fw_invaders_step_ticks(int alive, int level);
+
 #ifdef __cplusplus
 }
 #endif

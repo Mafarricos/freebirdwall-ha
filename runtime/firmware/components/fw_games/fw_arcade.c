@@ -58,6 +58,7 @@ static void start(FwArcade *a, FwArcadeGame game, uint32_t now){
     case FW_ARCADE_TETRIS: fw_tetris_init(&a->tetris, a->width, a->height, a->seed); break;
     case FW_ARCADE_SNAKE: fw_snake_init(&a->snake, a->width, a->height, a->seed); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_init(&a->masmorra, a->width, a->height, a->seed); break;
+    case FW_ARCADE_PACMAN: fw_pacman_init(&a->pacman, a->width, a->height, a->seed); break;
     case FW_ARCADE_INVADERS: fw_invaders_init(&a->invaders, a->width, a->height, a->seed); break;
     case FW_ARCADE_OFF: break;
     }
@@ -92,6 +93,7 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
         case 't': start(a, FW_ARCADE_TETRIS, now); break;
         case 's': start(a, FW_ARCADE_SNAKE, now); break;
         case 'm': start(a, FW_ARCADE_MASMORRA, now); break;
+        case 'c': start(a, FW_ARCADE_PACMAN, now); break;
         case 'i': start(a, FW_ARCADE_INVADERS, now); break;
         default: return false;
         }
@@ -143,12 +145,21 @@ bool fw_arcade_message(FwArcade *a, int slot, const char *msg, size_t len, uint3
 
 static FwGamePhase phase(const FwArcade *a){
     switch (a->game) {
+        break;
     case FW_ARCADE_PONG: return a->pong.phase;
+        break;
     case FW_ARCADE_BREAKOUT: return a->breakout.phase;
+        break;
     case FW_ARCADE_TETRIS: return a->tetris.phase;
+        break;
     case FW_ARCADE_SNAKE: return a->snake.phase;
+        break;
     case FW_ARCADE_MASMORRA: return a->masmorra.phase;
+        break;
+    case FW_ARCADE_PACMAN: return a->pacman.phase;
+        break;
     case FW_ARCADE_INVADERS: return a->invaders.phase;
+        break;
     case FW_ARCADE_OFF: return FW_GAME_READY;
     }
     return FW_GAME_READY;
@@ -172,6 +183,7 @@ static void tick(FwArcade *a){
     memset(&in, 0, sizeof in);
     in.p[0].target = in.p[1].target = FW_GAME_NO_TARGET;
     switch (a->game) {
+        break;
     case FW_ARCADE_PONG: {
         uint8_t s0 = a->pong.score[0], s1 = a->pong.score[1];
         in.p[0] = a->player[0];
@@ -208,6 +220,15 @@ static void tick(FwArcade *a){
         in.p[0] = solo_player(a);
         fw_masmorra_tick(&a->masmorra, &in);
         if (hp != a->masmorra.hp || room != a->masmorra.room) ++a->serial;
+        break;
+    }
+    case FW_ARCADE_PACMAN: {
+        uint32_t score = a->pacman.score;
+        int lives = a->pacman.lives, level = a->pacman.level;
+        in.p[0] = solo_player(a);
+        fw_pacman_tick(&a->pacman, &in);
+        if (score != a->pacman.score || lives != a->pacman.lives || level != a->pacman.level)
+            ++a->serial;
         break;
     }
     case FW_ARCADE_INVADERS: {
@@ -247,11 +268,13 @@ bool fw_arcade_advance(FwArcade *a, uint32_t now){
 
 void fw_arcade_draw(const FwArcade *a, const FwSurface *s){
     switch (a->game) {
+        break;
     case FW_ARCADE_PONG: fw_pong_draw(&a->pong, s); break;
     case FW_ARCADE_BREAKOUT: fw_breakout_draw(&a->breakout, s); break;
     case FW_ARCADE_TETRIS: fw_tetris_draw(&a->tetris, s); break;
     case FW_ARCADE_SNAKE: fw_snake_draw(&a->snake, s); break;
     case FW_ARCADE_MASMORRA: fw_masmorra_draw(&a->masmorra, s); break;
+    case FW_ARCADE_PACMAN: fw_pacman_draw(&a->pacman, s); break;
     case FW_ARCADE_INVADERS: fw_invaders_draw(&a->invaders, s); break;
     case FW_ARCADE_OFF: break;
     }
@@ -261,6 +284,7 @@ size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap){
     static const char *const phases[] = {"ready", "playing", "over"};
     int n;
     switch (a->game) {
+        break;
     case FW_ARCADE_OFF:
         n = snprintf(buf, cap, "{\"game\":\"none\",\"you\":%d,\"players\":%d}", slot, players(a));
         break;
@@ -294,6 +318,13 @@ size_t fw_arcade_status(const FwArcade *a, int slot, char *buf, size_t cap){
                      phases[a->masmorra.phase], slot, players(a), a->masmorra.hp,
                      (a->masmorra.time_left * FW_GAME_TICK_MS + 999) / 1000,
                      a->masmorra.room + 1, a->masmorra.won ? "true" : "false");
+        break;
+    case FW_ARCADE_PACMAN:
+        n = snprintf(buf, cap,
+                     "{\"game\":\"pacman\",\"phase\":\"%s\",\"you\":%d,\"players\":%d,\"score\":%lu,"
+                     "\"lives\":%d,\"level\":%d}",
+                     phases[a->pacman.phase], slot, players(a), (unsigned long)a->pacman.score,
+                     a->pacman.lives, a->pacman.level);
         break;
     case FW_ARCADE_INVADERS:
         n = snprintf(buf, cap,
