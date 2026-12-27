@@ -9,6 +9,7 @@
 #include "esp_wifi.h"
 #include "nvs.h"
 #include "ha_config.h"
+#include "ha_mqtt_client.h"
 #include "memory_probe.h"
 #include "wall_log.h"
 
@@ -63,11 +64,12 @@ esp_err_t fw_factory_reset_erase(void){
     esp_err_t u = erase_keys("usercfg", usercfg_keys, 2, &cfg);
     esp_err_t s = erase_station();
     esp_err_t ha = fw_ha_config_erase() ? ESP_OK : ESP_FAIL;   /* HA token, YouTube key */
-    char extra[160];
+    esp_err_t mqtt = fw_ha_mqtt_config_erase() ? ESP_OK : ESP_FAIL;   /* MQTT broker password */
+    char extra[192];
     snprintf(extra, sizeof extra, "\"owned_err\":%d,\"wifi_err\":%d,\"wifi_keys\":%d,\"usercfg_err\":%d,"
              "\"usercfg_keys\":%d,\"station_err\":%d,\"ha_err\":%d", (int)o, (int)w, nets, (int)u, cfg, (int)s, (int)ha);
     fw_mem_report("factory_reset", extra);
-    return first(first(o, w), first(first(u, s), ha));
+    return first(first(o, w), first(first(u, s), first(ha, mqtt)));
 }
 
 static unsigned s_delay_ms;

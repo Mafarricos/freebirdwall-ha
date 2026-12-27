@@ -4,6 +4,7 @@
  * the desk uses). Never logs keys, codes or settings values. */
 #include "dashboard_api.h"
 #include "ha_config.h"
+#include "ha_mqtt_client.h"
 #include "esp_ota_ops.h"
 #include <stdbool.h>
 #include "weather.h"
@@ -960,6 +961,90 @@ static esp_err_t ha_post(httpd_req_t *req){
     return reply(req, "200 OK", "{\"ok\":true}");
 }
 
+/* The wall as an HA device (HA.md): broker configuration for MQTT
+ * discovery. Signed in like every settings route; the broker password
+ * is never sent back, only whether it is set and its last four
+ * characters. Saving with an empty password field keeps the saved one;
+ * null clears it. Off until enabled here with a broker. */
+static esp_err_t mqtt_get(httpd_req_t *req){
+    FwMqttConfig cfg;
+    FwHaMqttStatus st;
+    cJSON *root, *status;
+    char *txt;
+    esp_err_t e;
+    if (!gate(req)) return ESP_OK;
+    fw_ha_mqtt_config_load(&cfg);
+    fw_ha_mqtt_status(&st);
+    root = cJSON_CreateObject();
+    cJSON_AddBoolToObject(root, "enabled", cfg.enabled);
+    cJSON_AddStringToObject(root, "host", cfg.host);
+    cJSON_AddNumberToObject(root, "port", cfg.port);
+    cJSON_AddStringToObject(root, "user", cfg.user);
+    cJSON_AddBoolToObject(root, "pass_set", cfg.pass[0] != '\0');
+    cJSON_AddStringToObject(root, "pass_end",
+                            strlen(cfg.pass) >= 4 ? cfg.pass + strlen(cfg.pass) - 4 : "");
+    cJSON_AddStringToObject(root, "prefix", cfg.prefix);
+    cJSON_AddStringToObject(root, "name", cfg.name);
+    status = cJSON_AddObjectToObject(root, "status");
+    cJSON_AddBoolToObject(status, "configured", st.configured);
+    cJSON_AddBoolToObject(status, "connected", st.connected);
+    cJSON_AddStringToObject(status, "node", st.node);
+    cJSON_AddStringToObject(status, "detail", st.detail);
+    memset(&cfg, 0, sizeof cfg);
+    txt = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    e = reply(req, "200 OK", txt ? txt : "{}");
+    free(txt);
+    return e;
+}
+
+static esp_err_t mqtt_post(httpd_req_t *req){
+    char *b;
+    cJSON *root, *v;
+    FwMqttConfig cfg;
+    bool ok;
+    if (!gate(req)) return ESP_OK;
+    if (!(b = body(req))) return ESP_OK;
+    root = cJSON_Parse(b);
+    memset(b, 0, strlen(b));
+    free(b);
+    if (!cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return error(req, "400 Bad Request", "send a JSON object");
+    }
+    fw_ha_mqtt_config_load(&cfg);
+    ok = ha_field(root, "host", cfg.host, sizeof cfg.host, false) &&
+         ha_field(root, "user", cfg.user, sizeof cfg.user, false) &&
+         ha_field(root, "pass", cfg.pass, sizeof cfg.pass, true) &&
+         ha_field(root, "prefix", cfg.prefix, sizeof cfg.prefix, false) &&
+         ha_field(root, "name", cfg.name, sizeof cfg.name, false);
+    if ((v = cJSON_GetObjectItem(root, "enabled")) && cJSON_IsBool(v))
+        cfg.enabled = cJSON_IsTrue(v);
+    if ((v = cJSON_GetObjectItem(root, "port")) && cJSON_IsNumber(v)) {
+        if (v->valuedouble < 1 || v->valuedouble > 65535) ok = false;
+        else cfg.port = (uint16_t)v->valuedouble;
+    }
+    if ((v = cJSON_GetObjectItem(root, "pass")) && cJSON_IsString(v))
+        memset(v->valuestring, 0, strlen(v->valuestring));
+    cJSON_Delete(root);
+    if (!ok) {
+        memset(&cfg, 0, sizeof cfg);
+        return error(req, "400 Bad Request", "a value is too long, or the port is not 1-65535");
+    }
+    {
+        const char *why = fw_mqtt_config_why(&cfg);
+        if (why) {
+            memset(&cfg, 0, sizeof cfg);
+            return error(req, "400 Bad Request", why);
+        }
+    }
+    ok = fw_ha_mqtt_config_save(&cfg);
+    memset(&cfg, 0, sizeof cfg);
+    if (!ok) return error(req, "500 Internal Server Error", "not saved");
+    fw_ha_mqtt_config_changed();    /* reconnect with the new broker */
+    return mqtt_get(req);
+}
+
 /* The desk's device.json ({ip, token}) for the running firmware,
  * so a wall keyed by a Wi-Fi upload (below) can hand its owner the
  * file the USB installer would have offered. Browser sign-in only:
@@ -1118,6 +1203,8 @@ void fw_dashboard_api_register(httpd_handle_t h){
         {.uri = "/api/memory", .method = HTTP_GET, .handler = memory_get},
         {.uri = "/api/ha", .method = HTTP_GET, .handler = ha_get},
         {.uri = "/api/ha", .method = HTTP_POST, .handler = ha_post},
+        {.uri = "/api/mqtt", .method = HTTP_GET, .handler = mqtt_get},
+        {.uri = "/api/mqtt", .method = HTTP_POST, .handler = mqtt_post},
     };
     for (size_t i = 0; i < sizeof routes / sizeof routes[0]; ++i) httpd_register_uri_handler(h, &routes[i]);
 }

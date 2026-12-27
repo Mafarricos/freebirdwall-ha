@@ -628,17 +628,17 @@ function viewAirports(){var list=st.aliasWork,anchors=get(st.work,'display_confi
  '</div>'}
 
 /* ------------------------------------------------------------ Games (works signed in or not) */
-function viewGames(){return card('Games','Pong, Breakout, Tetris, Snake and Principe das Masmorras on the wall, played from a phone.',
+function viewGames(){return card('Games','Pong, Breakout, Tetris, Snake and Prince of Persia on the wall, played from a phone.',
  '<div class="field row"><label for="rot">“Scan to play” between screens<small>A QR to the controller, 15 s every 2 minutes</small></label><label class="sw"><input type="checkbox" id="rot" disabled><span></span></label></div>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=p">Play Pong · 1 player</a><a class="btn" href="/play?g=j">Pong · 2nd player joins</a></div>'+
  '<p class="note">Pong 2 players: the first phone is the left paddle (against the computer until someone joins); open “2nd player joins” on a second phone to take the right paddle without restarting the game.</p>'+
  '<div class="btns fill"><a class="btn primary" href="/play?g=b">Play Breakout</a><a class="btn primary" href="/play?g=t">Play Tetris</a><a class="btn primary" href="/play?g=s">Play Snake</a></div>'+
- '<div class="btns fill"><a class="btn primary" href="/play?g=m">Play Principe das Masmorras</a></div>'+
+ '<div class="btns fill"><a class="btn primary" href="/play?g=m">Play Prince of Persia</a></div>'+
  '<p class="note">Tetris is turned sideways on the wall (tilt your head left): pieces fall to the right, score and next piece on the right.</p>'+
  '<div class="btns fill"><button type="button" class="btn" id="qr">Show the QR on the wall · 30 s</button></div>'+
  '<p class="note" id="gstate">&nbsp;</p>')}
 function gamesShow(s){st.games=s;var rot=$('#rot'),gs=$('#gstate');if(!rot)return;rot.checked=!!s.in_rotation;rot.disabled=false;
- var g=s.game==='pong'?'Pong':s.game==='breakout'?'Breakout':s.game==='tetris'?'Tetris':s.game==='snake'?'Snake':s.game==='masmorra'?'Masmorras':'';
+ var g=s.game==='pong'?'Pong':s.game==='breakout'?'Breakout':s.game==='tetris'?'Tetris':s.game==='snake'?'Snake':s.game==='masmorra'?'Prince of Persia':'';
  gs.textContent=(g?'Playing '+g+' · '+s.players+' phone'+(s.players===1?'':'s'):'No game on')+(s.qr_showing?' · QR on the wall':'')}
 function gamesWire(){var rot=$('#rot'),qr=$('#qr');if(!rot)return;
  if(st.games)gamesShow(st.games);api('/api/games').then(gamesShow).catch(function(){$('#gstate').textContent='The wall did not answer'});
@@ -1788,7 +1788,7 @@ function viewHA(){
  '<label>Água (rótulo / entity_id) <input id="water_lbl" size="5" maxlength="11" value="'+esc(haVal('water_lbl'))+'"> '+
  '<input id="water_id" style="width:70%" value="'+esc(haVal('water_id'))+'"></label></div></details>'+
  '<div><button class="btn primary" id="ha-save" type="button">Guardar Home Assistant</button> '+
- '<span id="ha_msg" style="font-size:12px"></span></div></div></section>'}
+ '<span id="ha_msg" style="font-size:12px"></span></div></div></section>'+mqttCard()}
 function viewYouTube(){
  return '<section class="card" style="margin:14px 0"><h2>YouTube</h2>'+
  '<p class="sub">Contador de subscritores na rotação dos quadros. A chave nunca volta do painel: deixar vazio mantém a guardada.</p>'+
@@ -1846,10 +1846,51 @@ function otaWire(){
    return fetch('/api/ota',{method:'POST',headers:headers,body:f})})
    .then(function(r){m.textContent=r.ok?'Atualizado! A reiniciar...':'Erro: '+r.status;btn.disabled=false})
    .catch(function(e){m.textContent='Erro: '+e;btn.disabled=false})}}
+/* The wall as an HA device (HA.md): MQTT discovery broker config.
+ * Off until enabled with a broker; the password is write-only here. */
+var mqttData=null;
+function mqttVal(k){return mqttData&&mqttData[k]!=null?String(mqttData[k]):''}
+function mqttCard(){
+ var st=mqttData&&mqttData.status?mqttData.status:{};
+ return '<section class="card" style="margin:14px 0"><h2>Parede no Home Assistant (MQTT)</h2>'+
+ '<p class="sub">A parede aparece como dispositivo no Home Assistant (brilho, tempo por ecrã, '+
+ 'grupos sem voos, mensagem, quadros, sensores de voo/ecrã/jogo). O conteúdo dos quadros '+
+ 'continua a configurar-se aqui. Desligado até ativar e indicar o broker MQTT '+
+ '(ex.: o Mosquitto do Home Assistant). A password nunca volta do painel: vazio mantém a guardada.</p>'+
+ '<div style="display:grid;gap:8px">'+
+ '<label><input type="checkbox" id="mqtt_enabled"'+(mqttData&&mqttData.enabled?' checked':'')+'> Ativar integração MQTT</label>'+
+ '<label>Broker (host ou IP, sem mqtt://) <input id="mqtt_host" style="width:100%" placeholder="192.168.1.35" value="'+esc(mqttVal('host'))+'"></label>'+
+ '<div style="display:flex;gap:12px;flex-wrap:wrap">'+
+ '<label>Porta <input id="mqtt_port" type="number" min="1" max="65535" style="width:90px" value="'+esc(mqttVal('port')||'1883')+'"></label>'+
+ '<label>Utilizador <input id="mqtt_user" autocomplete="off" value="'+esc(mqttVal('user'))+'"></label></div>'+
+ '<label>Password <input id="mqtt_pass" type="password" style="width:100%" autocomplete="off" placeholder="'+esc(mqttData&&mqttData.pass_set?'guardada (••••'+mqttData.pass_end+') — vazio mantém':'password do broker (se tiver)')+'"></label>'+
+ '<div style="display:flex;gap:12px;flex-wrap:wrap">'+
+ '<label>Nome no HA <input id="mqtt_name" value="'+esc(mqttVal('name')||'FlightWall')+'"></label>'+
+ '<label>Prefixo discovery <input id="mqtt_prefix" value="'+esc(mqttVal('prefix')||'homeassistant')+'"></label></div>'+
+ '<p class="sub" id="mqtt_status">'+esc(st.detail?('Estado: '+st.detail+(st.node?' · '+st.node:'')):'Estado: a carregar…')+'</p>'+
+ '<div><button class="btn primary" id="mqtt-save" type="button">Guardar MQTT</button> '+
+ '<span id="mqtt_msg" style="font-size:12px"></span></div></div></section>'}
+function mqttLoad(){if(!key)return;
+ api('/api/mqtt').then(function(d){mqttData=d;
+  if(st.tab==='ha')render();
+ }).catch(function(){})}
+function mqttSave(btn){
+ var b={enabled:document.getElementById('mqtt_enabled').checked,
+  host:document.getElementById('mqtt_host').value.trim(),
+  port:Number(document.getElementById('mqtt_port').value)||1883,
+  user:document.getElementById('mqtt_user').value,
+  pass:document.getElementById('mqtt_pass').value,
+  name:document.getElementById('mqtt_name').value.trim()||'FlightWall',
+  prefix:document.getElementById('mqtt_prefix').value.trim()||'homeassistant'};
+ btn.disabled=true;
+ api('/api/mqtt',{method:'POST',json:b}).then(function(d){mqttData=d;render();
+  var m=document.getElementById('mqtt_msg');if(m)m.textContent='Guardado!';
+ }).catch(function(e){var m=document.getElementById('mqtt_msg');if(m)m.textContent='Erro: '+e.message})
+ .then(function(){btn.disabled=false})}
 function haLoad(){if(!key)return;
  api('/api/ha').then(function(d){haData=d;
   if(st.tab==='ha'||st.tab==='youtube')render();
- }).catch(function(e){var m=$('#ha_msg');if(m)m.textContent=e.message})}
+ }).catch(function(e){var m=$('#ha_msg');if(m)m.textContent=e.message}); mqttLoad()}
 function haSave(btn){
  var b={};btn.disabled=true;
  /* Start from the cached answer, overlay whatever this tab shows. */
@@ -1865,9 +1906,12 @@ function haSave(btn){
  }).catch(function(e){var m=$('#ha_msg');if(m)m.textContent='Erro: '+e.message})
  .then(function(){btn.disabled=false})}
 function haWire(){
- var btn=$('#ha-save');if(!btn)return;
- btn.onclick=function(){haSave(this)};
- if(!haData)haLoad()}
+ var btn=$('#ha-save');
+ if(btn)btn.onclick=function(){haSave(this)};
+ var mb=$('#mqtt-save');
+ if(mb)mb.onclick=function(){mqttSave(this)};
+ if(!haData)haLoad();
+ if(st.tab==='ha'&&!mqttData)mqttLoad()}
 
 load();
 setInterval(function(){refresh();if(st.tab==='games'||!st.doc)api('/api/games').then(gamesShow).catch(function(){})},10000);
