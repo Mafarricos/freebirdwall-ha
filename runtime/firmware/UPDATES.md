@@ -248,9 +248,17 @@ What remains to switch OTA on, in this order:
    only): choose a `.bin`, it streams into the free slot
    (`POST /api/ota`, pairing gate, size bounded by the slot,
    `esp_ota_end` validates), boots pending and self-confirms once
-   healthy or rolls back. An image without the device key in its
-   descriptor (a public build) loses signed OTA and the desk until the
-   USB installer re-keys it.
+   healthy or rolls back. A public build's empty descriptor is packed
+   on the way in (the tab sends the offset it found in
+   `X-Descriptor-Offset`; the wall validates those bytes itself and
+   injects its current device key, or generates a fresh random one
+   when the running firmware has none). So a wall that was only ever
+   updated over Wi-Fi gains a key without being opened for USB:
+   upload a build with this once, upload the same image again, and
+   after the reboot download `device.json` from the Update Wi-Fi tab
+   (`GET /api/device-json`, browser sign-in only) and save it as
+   `desk/device.json`. An image that arrives already keyed is
+   written as it came.
 4. **First install is manual** (desk upload, USB installer, or the
    Update Wi-Fi tab): firmware
    built before this fork's key existed only trusts the upstream key,

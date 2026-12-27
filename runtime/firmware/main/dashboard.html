@@ -1785,18 +1785,48 @@ function viewUpdate(){
  return '<section class="card" style="margin:14px 0"><h2>Update Wi-Fi</h2>'+
  '<p class="sub">Instalar firmware manualmente: escolher o freebirdwall.bin e atualizar por Wi-Fi. '+
  'Só com sessão iniciada; a imagem vai para o slot livre e a parede reinicia. '+
- 'Um .bin sem a chave do dispositivo (build pública) perde o OTA assinado e o desk até ser reinstalado pelo instalador USB.</p>'+
+ 'Um .bin público, sem chave do dispositivo, é chaveado pela própria parede ao gravar: '+
+ 'mantém a chave atual ou, se ainda não tiver nenhuma, gera uma — sem abrir a parede nem instalador USB. '+
+ 'Depois do reinício, descarregar o device.json aqui e guardar como desk/device.json.</p>'+
  '<div style="display:grid;gap:8px">'+
  '<label>Firmware Update (.bin) <input type="file" id="ota_file" accept=".bin"></label>'+
  '<div><button class="btn primary" id="ota-upload" type="button">Atualizar por Wi-Fi</button> '+
+ '<button class="btn" id="device-json" type="button" style="display:none">Descarregar device.json</button> '+
  '<span id="ota_msg" style="font-size:12px"></span></div></div></section>'}
+/* Offset of the one empty owner descriptor (magic, version 0, zero
+ * key) in a public build, or -1 when the image arrives already
+ * keyed. The wall validates those bytes itself; this only says
+ * where to look. */
+function emptyDescriptorAt(buf){
+ var b=new Uint8Array(buf),magic=[70,87,79,84,65,49,0,0],found=-1;
+ for(var i=0;i+44<=b.length;i++){
+  var ok=true;
+  for(var j=0;j<8;j++)if(b[i+j]!==magic[j]){ok=false;break}
+  if(!ok)continue;
+  for(var k=8;k<44;k++)if(b[i+k]!==0){ok=false;break}
+  if(!ok)continue;
+  if(found>=0)return -1;
+  found=i}
+ return found}
 function otaWire(){
  var btn=$('#ota-upload');if(!btn)return;
+ var dj=$('#device-json');
+ if(dj&&key)api('/api/firmware').then(function(f){if(f.keyed)dj.style.display=''}).catch(function(){});
+ if(dj)dj.onclick=function(){
+  fetch('/api/device-json',{headers:{Authorization:'Bearer '+key},cache:'no-store'})
+   .then(function(r){if(!r.ok)throw new Error(r.status);return r.blob()})
+   .then(function(blob){
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='device.json';a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},5000)})
+   .catch(function(e){document.getElementById('ota_msg').textContent='Erro: '+e.message})};
  btn.onclick=function(){
   var f=document.getElementById('ota_file').files[0];
   if(!f){alert('Escolhe o freebirdwall.bin');return}
   var m=document.getElementById('ota_msg');m.textContent='A enviar...';btn.disabled=true;
-  fetch('/api/ota',{method:'POST',headers:{Authorization:'Bearer '+key},body:f})
+  f.arrayBuffer().then(function(buf){
+   var headers={Authorization:'Bearer '+key},at=emptyDescriptorAt(buf);
+   if(at>=0)headers['X-Descriptor-Offset']=String(at);
+   return fetch('/api/ota',{method:'POST',headers:headers,body:f})})
    .then(function(r){m.textContent=r.ok?'Atualizado! A reiniciar...':'Erro: '+r.status;btn.disabled=false})
    .catch(function(e){m.textContent='Erro: '+e;btn.disabled=false})}}
 function haLoad(){if(!key)return;
