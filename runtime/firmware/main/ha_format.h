@@ -251,6 +251,22 @@ static inline bool fw_ha_format_subs(const char *subs, char *out, size_t out_sz)
     return true;
 }
 
+/* Board header clock, top-right: Portuguese month, day of month and
+ * HH:MM (e.g. "DEZ 29 18:11") -- month and day, never the year, at the
+ * same 12-glyph width the header always had, so it cannot clip. mon is
+ * 0-based as in FwTime; out-of-range values clamp instead of printing
+ * garbage. */
+static inline void fw_ha_header_clock(char *out, size_t out_sz, int mon,
+                                      int mday, int hour, int min) {
+    static const char *pt_mon[12] = {"JAN","FEV","MAR","ABR","MAI","JUN",
+                                     "JUL","AGO","SET","OUT","NOV","DEZ"};
+    int m = (mon >= 0 && mon < 12) ? mon : 0;
+    int d = mday < 1 ? 1 : mday > 31 ? 31 : mday;
+    int h = hour < 0 ? 0 : hour > 23 ? 23 : hour;
+    int mi = min < 0 ? 0 : min > 59 ? 59 : min;
+    snprintf(out, out_sz, "%s %02d %02d:%02d", pt_mon[m], d, h, mi);
+}
+
 #ifdef __cplusplus
 }
 #endif
