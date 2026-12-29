@@ -28,6 +28,7 @@
 #include "fw_weather.h"
 #include "weather.h"
 #include "ha_client.h"
+#include "ha_format.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <cstddef>
@@ -683,15 +684,15 @@ void ha_board_draw(const FwSurface *s, int board, const fw_ha_snapshot_t &snap){
         fw_clear(dst);
         dst->fill(dst->ctx, 1, 1, 3, 7, tcol);
         fw_text_draw(dst, 6, 1, titles[board], tcol, 1);
-        /* Top-right: Portuguese month, 2-digit year and HH:MM (e.g. "DEZ 26 18:11"). */
-        static const char *pt_mon[12] = {"JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"};
+        /* Top-right: Portuguese month, day of month and HH:MM
+         * (e.g. "DEZ 29 18:11"), from the same local clock as the stock
+         * clock screen. */
         int minute = -1;
         char cbuf[20];
         FwTime ft;
         if (clock_set() && fw_local_time((int64_t)std::time(nullptr), s_clock_config.zone, &ft)) {
             minute = ft.hour * 60 + ft.min;
-            int m = (ft.mon >= 0 && ft.mon < 12) ? ft.mon : 0;
-            std::snprintf(cbuf, sizeof cbuf, "%s %02d %02d:%02d", pt_mon[m], ft.year % 100, ft.hour, ft.min);
+            fw_ha_header_clock(cbuf, sizeof cbuf, ft.mon, ft.mday, ft.hour, ft.min);
         } else {
             std::snprintf(cbuf, sizeof cbuf, "--:--");
         }

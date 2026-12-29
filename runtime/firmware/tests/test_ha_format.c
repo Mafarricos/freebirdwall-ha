@@ -141,6 +141,20 @@ int main(void) {
         assert(fw_quiet_next(&q, ready, -1) == FW_QUIET_RICKROLL);
         assert(fw_quiet_next(&q, ready, FW_QUIET_RICKROLL) == FW_QUIET_RICKROLL);
     }
+    /* Board header clock: month and day, never the year, same width. */
+    {
+        char hb[20];
+        fw_ha_header_clock(hb, sizeof hb, 11, 29, 18, 11);
+        assert(!strcmp(hb, "DEZ 29 18:11") && strlen(hb) == 12);
+        fw_ha_header_clock(hb, sizeof hb, 0, 1, 0, 0);
+        assert(!strcmp(hb, "JAN 01 00:00"));
+        fw_ha_header_clock(hb, sizeof hb, 11, 31, 23, 59);
+        assert(!strcmp(hb, "DEZ 31 23:59"));
+        fw_ha_header_clock(hb, sizeof hb, 1, 9, 9, 5);
+        assert(!strcmp(hb, "FEV 09 09:05"));
+        fw_ha_header_clock(hb, sizeof hb, 12, 32, 24, 60);
+        assert(!strcmp(hb, "JAN 31 23:59"));
+    }
     assert(!fw_test_build_id());
     puts("test_ha_format ok");
     return 0;
