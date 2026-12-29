@@ -210,6 +210,17 @@ static inline bool fw_ha_format_value(const char *state, const char *unit,
         if (!strcmp(u, "\xc2\xb0" "C")) u = "C";        /* degree sign is a glyph too */
         if (!strcmp(u, "\xc2\xb0" "F")) u = "F";
         double a = v < 0 ? -v : v;
+        /* Money keeps its cents: "0.00 €", not "0.0EUR". The € glyph is in
+         * the vendor extra table (U+20AC). The ~10-glyph column (label
+         * included) leaves about 7 glyphs for the value, so the space
+         * before € drops at three digits and cents drop at four. */
+        if (!strcmp(u, "EUR") || !strcmp(u, "\xe2\x82\xac")) {
+            if (a < 100.0) snprintf(out, out_sz, "%.2f \xe2\x82\xac", v);
+            else if (a < 1000.0) snprintf(out, out_sz, "%.2f\xe2\x82\xac", v);
+            else if (a < 10000.0) snprintf(out, out_sz, "%.0f \xe2\x82\xac", v);
+            else snprintf(out, out_sz, "%.1fk \xe2\x82\xac", v / 1000.0);
+            return true;
+        }
         /* Keep to the ~10-glyph column: 123456789W -> 123457kW -> 123MW. */
         char scaled[24];
         const char *prefix = "";

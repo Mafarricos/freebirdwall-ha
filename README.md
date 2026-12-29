@@ -1,5 +1,7 @@
 # FreeBirdWall
 
+> **Language:** English (default) · [Português (pt-PT)](README.pt-PT.md)
+
 > **This repository (`freebirdwall-ha`) is a fork of [FreeBirdWall](https://github.com/MrSco/freebirdwall) by [MrSco](https://github.com/MrSco)** — free firmware for the FlightWall mini LED panel. All credit for the original firmware, installer, dashboard, games, weather, analytics and the signed OTA mechanism goes to MrSco and the FreeBirdWall contributors; this fork only adds the Home Assistant / YouTube layer and its own update identity on top. The original project lives at <https://github.com/MrSco/freebirdwall> (website: <https://mrsco.github.io/freebirdwall/>) and remains MIT-licensed, as is this fork (see `LICENSE`).
 
 ## What this fork adds
@@ -390,3 +392,17 @@ small data tables were read out of the vendor firmware so the wall looks the sam
 (`vendor-layouts.json`) and the aircraft types' silhouette families (`fw_logo/aircraft_families.c`). The vendor's
 logos, icons and pictures are never in this repository: the wall downloads them from the maker's own update server
 and checks the maker's signature.
+
+
+---
+
+## 👨‍💻 About Me & Acknowledgments
+
+Hi, I'm **Carlos Correia**! I'm a tech enthusiast, geek, and developer who has always been passionate about the Android TV box ecosystem. For years, I have actively advocated for and recommended certified Google TV and Android TV devices to friends, family, and the community.
+
+This fork exists because I wanted my FlightWall mini to do more than show planes: it now rotates Home Assistant boards and a YouTube subscriber counter between flights, and shows up as a device in Home Assistant itself — built on top of MrSco's excellent open-source FreeBirdWall firmware, to whom all credit for the original goes.
+
+### Support My Work:
+If you find this fork useful and want to support the project:
+- 📺 **Subscribe and check out my YouTube channel:** [@Carlos___Correia](https://www.youtube.com/@Carlos___Correia)
+- ⭐ Star this repository and share it with the smart home / Home Assistant community!
