@@ -1447,7 +1447,7 @@ function appAsk(){if(key)api('/api/settings/import?check=1').catch(function(){})
 /* ------------------------------------------------------------ firmware (UPDATES.md "Updates from the website") */
 function fwDay(b){return b?b.slice(0,10):''}
 /* A build id (2026.12.27-1035·c28e2f0) already says when and from what; a legacy version needs its build day. */
-function fwName(id,ver,built){return id?id:ver+(built?' (built '+fwDay(built)+')':'')}
+function fwName(id,ver,built){return id?id:(ver?ver+(built?' (built '+fwDay(built)+')':''):'unknown')}
 function fwText(f){var t='Installed: '+fwName(f.build_id,f.running,f.running_built)+'. ';
  if(f.state==='downloading')return t+'Downloading '+(f.total?Math.floor(100*f.done/f.total):0)+'%\u2026 the wall restarts when it is done.';
  if(f.state==='installing')return t+'Installing\u2026 the wall restarts in a moment.';
@@ -1455,10 +1455,10 @@ function fwText(f){var t='Installed: '+fwName(f.build_id,f.running,f.running_bui
  if(f.newer)t+='Available: '+fwName(f.available_build_id,f.available,f.available_built)+'.';
  else if(f.checked&&f.state!=='failed')t+='This is the newest version.';
  if(f.state==='failed'&&f.error)t+=' Last try: '+f.error+'.';
- if(!f.keyed)t+=' Updates need one install with the USB installer first.';
+ if(f.keyed===false)t+=' Updates need one install with the USB installer first.';
  return t}
 function fwLoad(again){var el=$('#fw-state');if(!el)return;
- api('/api/firmware').then(function(f){el=$('#fw-state');if(!el)return;el.textContent=fwText(f);
+ api('/api/firmware').then(function(f){el=$('#fw-state');if(!el)return;if(!f||(!f.build_id&&!f.running)){el.textContent='Installed: unknown, reloading\u2026';clearTimeout(fwLoad.t);fwLoad.t=setTimeout(function(){fwLoad(again>0?again-1:0)},2000);return}el.textContent=fwText(f);
    var ib=$('#fw-install');if(ib)ib.hidden=!(f.newer&&f.keyed&&f.state!=='downloading'&&f.state!=='installing');
    if(f.state==='downloading'||f.state==='installing'||f.state==='checking'||again){clearTimeout(fwLoad.t);fwLoad.t=setTimeout(function(){fwLoad(again>0?again-1:0)},2000)}})
  .catch(function(e){el=$('#fw-state');if(el&&!e.status)el.textContent='The wall is restarting\u2026 reload this page in a minute.'})}

@@ -183,7 +183,7 @@ static inline bool fw_mqtt_put_num(char *out, size_t cap, size_t *at, long v) {
 /* quiet[] order matches fw_quiet.h (FW_QUIET_*); board[] matches
  * ha_client.h (FW_HA_ENERGY/GARDEN/MACHINES/YOUTUBE). Kept as plain
  * arrays so this header needs neither. */
-enum { FW_MQTT_QUIET_COUNT = 7, FW_MQTT_BOARD_COUNT = 4 };
+enum { FW_MQTT_QUIET_COUNT = 8, FW_MQTT_BOARD_COUNT = 4 };
 
 typedef struct {
     const char *component;      /* switch, number, select, text, sensor, binary_sensor */
@@ -205,6 +205,7 @@ static const FwMqttEntity FW_MQTT_ENTITIES[] = {
     {"switch", "quiet_ha", "Sem voos: Home Assistant", "mdi:home-assistant", NULL, NULL, "config", true},
     {"switch", "quiet_youtube", "Sem voos: YouTube", "mdi:youtube", NULL, NULL, "config", true},
     {"switch", "quiet_matrix", "Sem voos: Matrix", "mdi:matrix", NULL, NULL, "config", true},
+    {"switch", "quiet_rickroll", "Sem voos: Rickroll", "mdi:music-note", NULL, NULL, "config", true},
     {"switch", "quiet_clock", "Sem voos: Relógio", "mdi:clock-outline", NULL, NULL, "config", true},
     {"switch", "quiet_weather", "Sem voos: Meteorologia", "mdi:weather-partly-cloudy", NULL, NULL, "config", true},
     {"switch", "quiet_text_on", "Sem voos: Mensagem", "mdi:message-text-outline", NULL, NULL, "config", true},
@@ -235,11 +236,11 @@ static const FwMqttEntity FW_MQTT_ENTITIES[] = {
  * group (owned_config.quiet_show_text), quiet_text the message itself. */
 static const char *const FW_MQTT_QUIET_KEYS[FW_MQTT_QUIET_COUNT] = {
     "quiet_ha", "quiet_youtube", "quiet_matrix", "quiet_clock",
-    "quiet_weather", "quiet_text_on", "quiet_dots",
+    "quiet_weather", "quiet_text_on", "quiet_dots", "quiet_rickroll",
 };
 static const char *const FW_MQTT_QUIET_OWNED[FW_MQTT_QUIET_COUNT] = {
     "quiet_ha", "quiet_youtube", "quiet_matrix", "quiet_clock",
-    "quiet_weather", "quiet_show_text", "quiet_dots",
+    "quiet_weather", "quiet_show_text", "quiet_dots", "quiet_rickroll",
 };
 static const char *const FW_MQTT_BOARD_KEYS[FW_MQTT_BOARD_COUNT] = {
     "board_energia", "board_jardim", "board_maquinas", "board_youtube",
@@ -249,7 +250,7 @@ static const char *const FW_MQTT_BOARD_KEYS[FW_MQTT_BOARD_COUNT] = {
 #define FW_MQTT_SCREEN_OPTIONS \
     "\"starting\",\"demo\",\"wifi\",\"setup\",\"pair_code\",\"qr\",\"game\"," \
     "\"flights\",\"tracked\",\"sync\",\"configure\",\"energia\",\"jardim\"," \
-    "\"maquinas\",\"youtube\",\"matrix\",\"clock\",\"weather\",\"text\"," \
+    "\"maquinas\",\"youtube\",\"matrix\",\"rickroll\",\"clock\",\"weather\",\"text\"," \
     "\"dots\",\"blank\""
 
 /* flight_display_seconds only takes these (fw_settings v_seconds). */
@@ -474,7 +475,7 @@ static inline bool fw_mqtt_parse_onoff(const char *p, bool *on) {
 /* A command from HA (key = topic tail, payload NUL-terminated, at most
  * 63 bytes for the text). quiet_now is the effective quiet set, needed
  * because the first quiet_* key ever stored ends the migration default
- * (HA + YouTube): a quiet command therefore writes all seven keys, so
+ * (HA + YouTube): a quiet command therefore writes all eight keys, so
  * toggling one group never silently switches the others off.
  * Anything invalid is FW_MQTT_CMD_NONE and changes nothing; the state
  * republish after a command always shows the values as applied. */

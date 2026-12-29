@@ -105,7 +105,7 @@ static void test_discovery(void) {
     }
     /* The requested controls are all there. */
     const char *want_keys[] = {"brightness", "dwell", "quiet_ha", "quiet_youtube",
-                               "quiet_matrix", "quiet_clock", "quiet_weather",
+                               "quiet_matrix", "quiet_rickroll", "quiet_clock", "quiet_weather",
                                "quiet_text_on", "quiet_dots", "quiet_text", "auto_update",
                                "board_energia", "board_jardim", "board_maquinas",
                                "screen", "nearest_flight", "game", "game_score",
@@ -169,7 +169,8 @@ static void test_state(void) {
     assert(contains(json, "\"display_on\":\"ON\""));
     assert(contains(json, "\"brightness\":15"));
     assert(contains(json, "\"dwell\":\"10\""));
-    assert(contains(json, "\"quiet_ha\":\"ON\"") && contains(json, "\"quiet_matrix\":\"OFF\""));
+    assert(contains(json, "\"quiet_ha\":\"ON\"") && contains(json, "\"quiet_matrix\":\"OFF\"") &&
+           contains(json, "\"quiet_rickroll\":\"OFF\""));
     assert(contains(json, "\"quiet_text\":\"Volto ja \\\"cedo\\\"\""));
     assert(contains(json, "\"board_energia\":\"ON\"") && contains(json, "\"board_youtube\":\"OFF\""));
     assert(contains(json, "\"auto_update\":\"OFF\""));
@@ -210,7 +211,7 @@ static void test_state(void) {
 }
 
 static void test_commands(void) {
-    bool quiet[FW_MQTT_QUIET_COUNT] = {true, true, false, false, false, false, false};
+    bool quiet[FW_MQTT_QUIET_COUNT] = {true, true, false, false, false, false, false, false};
     char edit[256];
     int board = -1;
     bool on = false;
@@ -240,7 +241,7 @@ static void test_commands(void) {
     assert(fw_mqtt_command("auto_update", "on", quiet, edit, sizeof edit, &board, &on) ==
            FW_MQTT_CMD_NONE);
 
-    /* Quiet: toggling Matrix on writes all seven keys with the current
+    /* Quiet: toggling Matrix on writes all eight keys with the current
      * effective set, so HA + YouTube (the migration default) stay on. */
     assert(fw_mqtt_command("quiet_matrix", "ON", quiet, edit, sizeof edit, &board, &on) ==
            FW_MQTT_CMD_SETTINGS);
@@ -250,6 +251,9 @@ static void test_commands(void) {
     assert(fw_mqtt_command("quiet_text_on", "ON", quiet, edit, sizeof edit, &board, &on) ==
            FW_MQTT_CMD_SETTINGS);
     assert(contains(edit, "\"quiet_show_text\":true"));
+    assert(fw_mqtt_command("quiet_rickroll", "ON", quiet, edit, sizeof edit, &board, &on) ==
+           FW_MQTT_CMD_SETTINGS);
+    assert(contains(edit, "\"quiet_rickroll\":true") && contains(edit, "\"quiet_ha\":true"));
 
     assert(fw_mqtt_command("quiet_text", "Ola \"parede\"", quiet, edit, sizeof edit,
                            &board, &on) == FW_MQTT_CMD_SETTINGS);
