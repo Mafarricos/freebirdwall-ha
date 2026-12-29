@@ -27,6 +27,18 @@ int main(void) {
     value("123.4", "kWh", "123kWh");
     value("21.56", "\xc2\xb0" "C", "21.6C");
     value("0.0", "mm", "0.0mm");
+    /* Money: two decimals, € symbol with space, cents always visible.
+     * Reported as "0.0EUR" with no room for the cents. */
+    value("0", "EUR", "0.00 \xe2\x82\xac");
+    value("0.0", "EUR", "0.00 \xe2\x82\xac");
+    value("1.23", "EUR", "1.23 \xe2\x82\xac");
+    value("12.34", "EUR", "12.34 \xe2\x82\xac");
+    value("99.99", "\xe2\x82\xac", "99.99 \xe2\x82\xac");
+    value("-1.23", "EUR", "-1.23 \xe2\x82\xac");
+    /* Three digits: cents stay, the space goes, so it fits the column. */
+    value("123.45", "EUR", "123.45\xe2\x82\xac");
+    value("1234.56", "EUR", "1235 \xe2\x82\xac");
+    value("12345.6", "EUR", "12.3k \xe2\x82\xac");
     value("12.3", "km/h", "12.3km/h");
     /* Machine states in Portuguese. */
     value("run", "", "LAVAR");
