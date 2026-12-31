@@ -1,28 +1,33 @@
-# FreeBirdWall
+# FreeBirdWall HA
 
 > **Language:** English (default) · [Português (pt-PT)](README.pt-PT.md)
 
-> **This repository (`freebirdwall-ha`) is a fork of [FreeBirdWall](https://github.com/MrSco/freebirdwall) by [MrSco](https://github.com/MrSco)** — free firmware for the FlightWall mini LED panel. All credit for the original firmware, installer, dashboard, games, weather, analytics and the signed OTA mechanism goes to MrSco and the FreeBirdWall contributors; this fork only adds the Home Assistant / YouTube layer and its own update identity on top. The original project lives at <https://github.com/MrSco/freebirdwall> (website: <https://mrsco.github.io/freebirdwall/>) and remains MIT-licensed, as is this fork (see `LICENSE`).
+> **This repository (`freebirdwall-ha`) is a fork of [FreeBirdWall](https://github.com/MrSco/freebirdwall) by [MrSco](https://github.com/MrSco)** — free firmware for the FlightWall mini LED panel. All credit for the original firmware, installer, dashboard, games, weather, analytics and the signed OTA mechanism goes to MrSco and the FreeBirdWall contributors; this fork adds the Home Assistant / YouTube layer, a configurable quiet-sky rotation, a full retro games console, wall-UI and memory work, and its own installer and update identity on top. Implementation of the fork changes is shared by Carlos Correia, Neo and Jarvis. The original project lives at <https://github.com/MrSco/freebirdwall> (website: <https://mrsco.github.io/freebirdwall/>) and remains MIT-licensed, as is this fork (see `LICENSE`).
 
 ## What this fork adds
 
-- **Home Assistant boards** on the panel — **Energia**, **Jardim** and **Máquinas** (6 entities each), fed by polling Home Assistant, rotating between flights. See [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
+- **Home Assistant boards** on the panel — **Energia**, **Jardim** and **Máquinas** (12 entity slots each), fed by polling Home Assistant, rotating between flights, with a clock header, month-and-day date and costs shown as `0.00 €`. See [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
 - **A YouTube subscriber counter** board, from the YouTube Data API.
-- **The wall as a Home Assistant device** — MQTT discovery (off until a broker is configured on the dashboard): brightness, dwell, quiet-sky checkboxes/message, board switches and auto-update from HA, plus screen/nearest-flight/game/firmware sensors. The boards' contents stay on the wall dashboard. See [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
+- **The wall as a Home Assistant device** — MQTT discovery (off until a broker is configured on the dashboard): brightness, dwell, quiet-sky checkboxes/message, board switches including the **Rickroll switch**, and auto-update from HA, plus screen/nearest-flight/game/firmware sensors. The boards' contents stay on the wall dashboard. See [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
 - **Dedicated Home Assistant and YouTube tabs** in the HTTP dashboard menu (alongside Display, Clock, Flights, …) to configure the HA URL/token, board entities and the YouTube channel/key.
+- **Configurable “when the sky is quiet” rotation** — HA boards, YouTube, Matrix rain, clock, weather, an editable message, dots and Rickroll, each group switchable from the dashboard and from Home Assistant, with no group forced on.
+- **A full retro games console** on top of the original games: Pac-Man, Space Invaders, Frogger, Asteroids, Bomberman, Sokoban, 2048, Centipede, Minesweeper, Boulder Dash, Missile Command and Galaga, plus revisions to Tetris, Snake, Pong and Prince of Persia — 18 games in total with the original Breakout and Lode Runner — with phone controls over the game.
+- **Wall UI** — 12 entity slots per HA board, Wi-Fi update from the wall itself, and a visible build-id so the installed version is never a guess.
+- **Memory optimisations and MQTT/Stats fixes**, on top of the audit fixes below, so the console, HA boards and stats fit the panel's heap.
+- **Its own installer** at <https://mafarricos.github.io/freebirdwall-ha/install/> — it installs **this fork's** firmware (currently `2026.12.29-1449·a274971`), not the upstream one. The same page is `docs/freebirdwall-installer.html` in this repository, to save and use offline.
 - **Its own signed OTA updates**, served from <https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json> (GitHub Pages, `main`/`docs`), signed with this fork's key — it does **not** take upstream updates, and `auto_update` is off by default. See [`runtime/firmware/UPDATES.md`](runtime/firmware/UPDATES.md) ("This fork's own OTA").
 - **Audit fixes (2026-12-26):** bounded HA/YouTube response sizes instead of a fixed 16 KiB buffer, JSON depth guard before parsing, NVS config sanitising, total request deadlines with backoff, per-board staleness, and number formatting that treats `nan`/`inf` as unavailable.
-- **CI on GitHub Actions** (`.github/workflows/ci.yml`): host tests plus a full ESP-IDF v4.4.7 keepable firmware build on every pull request and push to `main`.
+- **CI on GitHub Actions** (`.github/workflows/ci.yml`): the HA-format host test, Python compile and dashboard JS syntax checks, plus a full ESP-IDF v4.4.7 keepable firmware build on every pull request and push to `main`.
 
-Status: the HA/YouTube boards compile and pass host tests and CI, but have **not yet been validated on a real panel**; the entity defaults in `main/ha_config.cpp` are one house's, not a product default. The first fork firmware install is manual (desk upload or USB); signed OTA takes over from there once a release is published.
+Status: validated on a real panel — first flashed on 2026-12-26 and updated over this fork's signed OTA (with auto-update enabled on that panel) to `2026.12.29-1449·a274971` on 2026-12-29. The entity defaults in `main/ha_config.cpp` are one house's, not a product default; configure your own boards in the dashboard. Install with this fork's installer above; signed OTA takes over from there.
 
-Everything below is the original FreeBirdWall documentation, kept as-is — note that its installer link installs the **upstream** firmware, not this fork.
+The documentation below started as the original FreeBirdWall documentation and is kept where it still applies; installation and update links point to this fork, and upstream links remain only for credit and the original project.
 
 ---
 
 <img src="docs/images/wall.jpg" alt="A FlightWall mini showing a JetBlue flight from Fort Lauderdale to Raleigh-Durham" width="640">
 
-[Website](https://mrsco.github.io/freebirdwall/) · [Install](#install-it) · [Dashboard](#using-the-dashboard) · [Weather & flight card](#weather-and-your-flight-card) · [Analytics](#analytics--stats) · [Games](#play-games-on-the-wall) · [Stats backup](#back-up-your-stats-optional) · [Going back](#going-back) · [Troubleshooting](#if-something-goes-wrong)
+[Website](https://mafarricos.github.io/freebirdwall-ha/) · [Install](#install-it) · [Dashboard](#using-the-dashboard) · [Weather & flight card](#weather-and-your-flight-card) · [Analytics](#analytics--stats) · [Games](#play-games-on-the-wall) · [Stats backup](#back-up-your-stats-optional) · [Going back](#going-back) · [Troubleshooting](#if-something-goes-wrong)
 
 **FreeBirdWall** is free firmware for the **FlightWall mini**, the LED panel that shows the planes flying over your home. It
 keeps everything the wall already does, needs no subscription, and adds:
@@ -61,9 +66,9 @@ You can go back to the original firmware at any time: it stays on the wall, next
 
 ### 1. Open the installer
 
-Open **[https://mrsco.github.io/freebirdwall/install/](https://mrsco.github.io/freebirdwall/install/)** in Chrome or Edge on a computer. Nothing needs
+Open **[https://mafarricos.github.io/freebirdwall-ha/install/](https://mafarricos.github.io/freebirdwall-ha/install/)** — this fork's installer, currently carrying firmware `2026.12.29-1449·a274971` in Chrome or Edge on a computer. Nothing needs
 installing, and nothing is sent anywhere: the installer runs in the page and talks to the wall over the USB cable.
-(Offline? Save that page, or `freebirdwall-installer.html` from the Releases page, and open the file instead.)
+(Offline? Save that page, or `docs/freebirdwall-installer.html` from this repository, and open the file instead.)
 
 ### 2. Plug the wall into your computer
 
@@ -206,9 +211,9 @@ Open the **Stats** tab to see everything your wall has watched — completely fr
 
 ## Play games on the wall
 
-<a href="https://mrsco.github.io/freebirdwall/videos/freebirdwall-demo.mp4"><img src="docs/images/games-breakout.gif" alt="Breakout on the wall, played by dragging a finger on a phone" width="480"></a>
+<a href="https://mafarricos.github.io/freebirdwall-ha/videos/freebirdwall-demo.mp4"><img src="docs/images/games-breakout.gif" alt="Breakout on the wall, played by dragging a finger on a phone" width="480"></a>
 
-*[Watch the full demo (38 s)](https://mrsco.github.io/freebirdwall/videos/freebirdwall-demo.mp4): a flight, then Breakout and Pong.*
+*[Watch the full demo (38 s)](https://mafarricos.github.io/freebirdwall-ha/videos/freebirdwall-demo.mp4): a flight, then Breakout and Pong.*
 
 The wall is also a little arcade. Your phone is the controller: drag up and down for Pong, left and right for Breakout,
 or tap the big buttons for Tetris, Snake, Prince of Persia and Lode Runner.

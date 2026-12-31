@@ -3,486 +3,122 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FreeBirdWall: free firmware for the FlightWall mini</title>
-<meta name="description" content="Free, open-source firmware for the FlightWall mini. No subscription. A dashboard on your phone, flight progress bars, your own trips, stats and games, installed over USB in about 15 minutes.">
+<title>FreeBirdWall HA — FlightWall mini with Home Assistant &amp; YouTube</title>
+<meta name="description" content="Carlos Correia's fork of FreeBirdWall: Home Assistant boards, a YouTube counter, MQTT discovery, a full retro games console and its own signed OTA updates for the FlightWall mini.">
 <meta name="theme-color" content="#080c12">
 <meta property="og:type" content="website">
-<meta property="og:title" content="FreeBirdWall: free firmware for the FlightWall mini">
-<meta property="og:description" content="No subscription. A dashboard on your phone, flight progress bars, your own trips, stats and games. Installed over USB in about 15 minutes.">
-<meta property="og:url" content="https://mrsco.github.io/freebirdwall/">
-<meta property="og:image" content="https://mrsco.github.io/freebirdwall/images/wall-progress.jpg">
+<meta property="og:title" content="FreeBirdWall HA — FlightWall mini with Home Assistant &amp; YouTube">
+<meta property="og:description" content="Home Assistant boards, YouTube counter, MQTT discovery, retro games and signed OTA updates, on top of MrSco's FreeBirdWall.">
+<meta property="og:url" content="https://mafarricos.github.io/freebirdwall-ha/">
+<meta property="og:image" content="https://mafarricos.github.io/freebirdwall-ha/images/wall.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="images/icon.svg" type="image/svg+xml">
 <style>
-:root{
-  --bg:#080c12; --panel:#0f1620; --panel2:#141d2a; --line:#1e2a3a;
-  --ink:#eaf0f6; --muted:#93a1b3; --accent:#2cc5d8; --accent-ink:#04222a;
-  --led:#2bd94a; --blue:#0ea5ff;
-  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
-  --wrap:1120px;
-}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:76px}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-img,video{max-width:100%;height:auto;display:block}
-a{color:var(--accent)}
-h1,h2,h3{line-height:1.1;letter-spacing:-.025em;margin:0;text-wrap:balance}
-h1{font-size:clamp(40px,7vw,76px);font-weight:800}
-h2{font-size:clamp(28px,4vw,42px);font-weight:800}
-h3{font-size:19px;font-weight:700;letter-spacing:-.01em}
-p{margin:0}
-.wrap{max-width:var(--wrap);margin:0 auto;padding:0 20px}
-:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
-
-/* the wall's own progress bar, used for how far down the page you are */
-#progress{position:fixed;inset:0 0 auto 0;height:5px;z-index:30;pointer-events:none;
-  background:radial-gradient(circle,#ffffff14 1.4px,transparent 1.6px) 0 50%/7px 5px repeat-x}
-#progress i{display:block;height:100%;width:0;
-  background:radial-gradient(circle,var(--led) 1.5px,transparent 1.7px) 0 50%/7px 5px repeat-x;
-  filter:drop-shadow(0 0 4px var(--led))}
-
-/* nav */
-header.nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
-.nav .wrap{display:flex;align-items:center;gap:22px;height:64px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:var(--ink);text-decoration:none;letter-spacing:-.02em;margin-right:auto}
-.brand img{width:32px;height:32px}
-.nav nav{display:flex;gap:22px}
-.nav nav a{color:var(--muted);text-decoration:none;font-size:15px;font-weight:600}
-.nav nav a:hover{color:var(--ink)}
-.btn{display:inline-flex;align-items:center;gap:8px;border-radius:12px;padding:13px 22px;font-weight:700;font-size:16px;text-decoration:none;background:var(--accent);color:var(--accent-ink);border:1px solid transparent;transition:transform .15s,box-shadow .15s}
-.btn:hover{transform:translateY(-1px);box-shadow:0 8px 28px -8px var(--accent)}
-.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
-.btn.ghost:hover{border-color:var(--muted);box-shadow:none}
-.btn.small{padding:9px 16px;font-size:15px;border-radius:10px}
-
-/* hero */
-.hero{position:relative;padding:72px 0 56px;text-align:center}
-.hero::before{content:"";position:absolute;inset:0;z-index:-1;
-  background:
-    radial-gradient(60% 55% at 50% 0%,#0ea5ff22,transparent 70%),
-    radial-gradient(circle,#ffffff0d 1px,transparent 1.2px) 0 0/9px 9px;
-  mask-image:linear-gradient(#000 40%,transparent)}
-.eyebrow{font:600 13px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
-.head .eyebrow,.row .copy .eyebrow{font-size:13px;color:var(--accent)}
-.hero h1{margin:18px auto 20px;max-width:14ch}
-.hero h1 em{font-style:normal;color:var(--accent)}
-.lede{font-size:clamp(18px,2.2vw,21px);color:var(--muted);max-width:58ch;margin:0 auto}
-.lede b{color:var(--ink);font-weight:600}
-.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:30px 0 14px}
-.fine{font-size:14px;color:var(--muted)}
-.facts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;margin:26px 0 0;padding:0;list-style:none}
-.facts li{font:600 12.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--panel)}
-
-/* the wall */
-.wall{position:relative;max-width:860px;margin:52px auto 0;border-radius:16px;background:#050608;padding:10px;border:1px solid #232b36;
-  box-shadow:0 0 0 1px #000,0 40px 120px -30px #0ea5ff55,0 30px 60px -30px #000}
-.wall .screen{position:relative;aspect-ratio:2/1;border-radius:8px;overflow:hidden;background:#0b0c0e}
-.wall .screen img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;animation:cycle 20s infinite}
-.wall .screen img:nth-child(1){animation-delay:0s}
-.wall .screen img:nth-child(2){animation-delay:5s}
-.wall .screen img:nth-child(3){animation-delay:10s}
-.wall .screen img:nth-child(4){animation-delay:15s}
-@keyframes cycle{0%{opacity:0}3%,25%{opacity:1}28%,100%{opacity:0}}
-.wall figcaption{font:500 12.5px/1 var(--mono);color:var(--muted);letter-spacing:.06em;padding:12px 4px 4px;text-align:center}
-
-/* sections */
-section{padding:84px 0}
-.head{max-width:680px;margin:0 0 44px}
-.head.center{margin-inline:auto;text-align:center}
-.head h2{margin:14px 0 14px}
-.head p{color:var(--muted);font-size:18px}
-
-.row{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center;padding:36px 0}
-.row .copy h3{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.025em;margin:12px 0 12px}
-.row .copy p{color:var(--muted);max-width:46ch}
-.row .copy p+p{margin-top:12px}
-.row .copy b{color:var(--ink);font-weight:600}
-.row .art{display:flex;justify-content:center;gap:16px}
-.row.flip .art{order:-1}
-.phone{width:min(280px,70vw);aspect-ratio:9/17;border-radius:30px;border:1px solid #2a3442;background:#05070a;padding:8px;box-shadow:0 30px 80px -30px #000,0 0 60px -30px var(--accent)}
-.phone img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:23px}
-.shot{border-radius:14px;border:1px solid #232b36;background:#050608;padding:8px;box-shadow:0 30px 80px -40px #0ea5ff66;width:100%}
-.shot img,.shot video{border-radius:8px;width:100%}
-.stack{display:grid;gap:16px;width:100%}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.shot figcaption{font:500 12.5px/1.3 var(--mono);letter-spacing:.06em;color:var(--muted);padding:10px 2px 2px;text-align:center}
-figure.shot{margin:0}
-.card-img{border-radius:18px;width:100%;box-shadow:0 30px 80px -40px #0ea5ff66}
-.sub{margin-top:64px}
-
-.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
-.trio figure{margin:0}
-.trio .phone{width:100%}
-.trio figcaption{margin-top:16px}
-.trio figcaption b{display:block;font-size:17px}
-.trio figcaption span{color:var(--muted);font-size:15.5px}
-
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.grid div{background:var(--panel);padding:26px 24px}
-.grid .code{font:600 12px/1 var(--mono);letter-spacing:.14em;color:var(--accent);margin-bottom:12px;display:block}
-.grid p{color:var(--muted);font-size:15.5px;margin-top:8px}
-
-.band{background:linear-gradient(var(--panel),var(--bg));border-top:1px solid var(--line)}
-.safe{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
-.safe div{border:1px solid var(--line);border-radius:16px;padding:26px;background:var(--panel2)}
-.safe p{color:var(--muted);margin-top:8px;font-size:16px}
-
-.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;counter-reset:s}
-.steps li{counter-increment:s;border:1px solid var(--line);border-radius:16px;padding:26px;background:var(--panel)}
-.steps li::before{content:"0" counter(s);font:700 13px/1 var(--mono);letter-spacing:.14em;color:var(--accent)}
-.steps h3{margin:14px 0 8px}
-.steps p{color:var(--muted);font-size:16px}
-.need{margin:28px 0 0;padding:22px 26px;border:1px dashed var(--line);border-radius:16px;color:var(--muted);font-size:16px}
-.need b{color:var(--ink)}
-.install-cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:28px}
-
-.faq{max-width:780px;margin:0 auto}
-.faq details{border-bottom:1px solid var(--line);padding:4px 0}
-.faq summary{cursor:pointer;list-style:none;padding:18px 34px 18px 0;font-weight:700;font-size:18px;position:relative}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary::after{content:"+";position:absolute;right:4px;top:14px;font:400 26px/1 var(--mono);color:var(--accent);transition:transform .2s}
-.faq details[open] summary::after{transform:rotate(45deg)}
-.faq details p{color:var(--muted);padding:0 0 20px;max-width:64ch}
-
-.final{text-align:center;padding:96px 0}
-.final h2{font-size:clamp(32px,5vw,54px);margin-bottom:16px}
-.final p{color:var(--muted);max-width:52ch;margin:0 auto}
-footer{border-top:1px solid var(--line);padding:34px 0 48px;color:var(--muted);font-size:14.5px}
-footer .wrap{display:flex;flex-wrap:wrap;gap:14px 28px;justify-content:space-between}
-footer p{max-width:62ch}
-footer nav{display:flex;flex-wrap:wrap;gap:8px 20px}
-footer a{color:var(--muted)}
-footer a:hover{color:var(--ink)}
-
-.reveal{opacity:0;transform:translateY(18px);transition:opacity .6s,transform .6s}
-.reveal.in{opacity:1;transform:none}
-
-@media (max-width:860px){
-  .nav nav{display:none}
-  section{padding:60px 0}
-  .hero{padding:48px 0 40px}
-  .row{grid-template-columns:1fr;gap:28px;padding:28px 0}
-  .row.flip .art{order:0}
-  .sub{margin-top:36px}
-  .trio{grid-template-columns:1fr;max-width:300px;margin:0 auto}
-  .grid{grid-template-columns:1fr}
-  .safe,.steps{grid-template-columns:1fr}
-}
-@media (min-width:861px) and (max-width:1000px){.grid{grid-template-columns:repeat(2,1fr)}}
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  .wall .screen img{animation:none}
-  .wall .screen img:first-child{opacity:1}
-  .reveal{opacity:1;transform:none;transition:none}
-  .btn{transition:none}
-}
+:root{--bg:#080c12;--panel:#0f1620;--line:#1e2a3a;--ink:#eaf0f6;--muted:#93a1b3;--accent:#2cc5d8;--accent-ink:#04222a;--led:#2bd94a;--wrap:1080px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}.wrap{max-width:var(--wrap);margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;background:rgba(8,12,18,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:20px;min-height:64px;flex-wrap:wrap;padding:10px 0}
+.brand{font-weight:800;color:var(--ink);text-decoration:none;margin-right:auto}
+.nav a{color:var(--muted);text-decoration:none;font-weight:600;font-size:15px}.nav a:hover{color:var(--ink)}
+.lang button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:700}
+.lang button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.hero{text-align:center;padding:72px 0 48px}.eyebrow{color:var(--accent);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:13px}
+h1{font-size:clamp(38px,7vw,72px);line-height:1.05;margin:16px auto;max-width:16ch}h1 em{color:var(--accent);font-style:normal}
+.lede{color:var(--muted);font-size:20px;max-width:62ch;margin:0 auto}.lede b{color:var(--ink)}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:30px 0 12px}
+.btn{display:inline-block;background:var(--accent);color:var(--accent-ink);font-weight:800;text-decoration:none;border-radius:12px;padding:13px 22px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.fine{color:var(--muted);font-size:14px}.version{font-family:ui-monospace,Consolas,monospace;color:var(--led)}
+.wall{max-width:820px;margin:44px auto 0;border:1px solid var(--line);border-radius:16px;padding:10px;background:#050608}
+.wall img{width:100%;border-radius:8px;display:block}.wall figcaption{color:var(--muted);font-size:13px;padding:10px 4px 4px;text-align:center}
+section{padding:64px 0}h2{font-size:clamp(28px,4vw,40px);margin:0 0 14px}.sub{color:var(--muted);max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:32px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}.card h3{margin:0 0 8px}.card p{color:var(--muted)}
+.about,.credit{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px}
+footer{border-top:1px solid var(--line);padding:36px 0;color:var(--muted);font-size:15px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<div id="progress" aria-hidden="true"><i></i></div>
-
-<header class="nav">
-  <div class="wrap">
-    <a class="brand" href="./"><img src="images/icon.svg" alt="" width="32" height="32">FreeBirdWall</a>
-    <nav aria-label="Sections">
-      <a href="#features">Features</a>
-      <a href="#stats">Stats</a>
-      <a href="#games">Games</a>
-      <a href="#install">Install</a>
-      <a href="https://github.com/MrSco/freebirdwall">GitHub</a>
-    </nav>
-    <a class="btn small" href="install/">Install</a>
-  </div>
-</header>
+<header><div class="wrap nav">
+<a class="brand" href="./">FreeBirdWall HA</a>
+<nav>
+<a href="install/" data-en="Installer" data-pt="Instalador">Installer</a>
+<a href="https://github.com/Mafarricos/freebirdwall-ha" data-en="Repository" data-pt="Repositório">Repository</a>
+<a href="https://github.com/Mafarricos/freebirdwall-ha/issues">Issues</a>
+<a href="firmware/latest.json">OTA</a>
+<a href="https://www.youtube.com/@Carlos___Correia">YouTube</a>
+</nav>
+<div class="lang" role="group" aria-label="Language / Idioma">
+<button id="btn-en" aria-pressed="true" onclick="setLang('en')">EN</button>
+<button id="btn-pt" aria-pressed="false" onclick="setLang('pt')">PT</button>
+</div>
+</div></header>
 
 <main>
-<div class="hero">
-  <div class="wrap">
-    <p class="eyebrow">Free firmware for the FlightWall mini</p>
-    <h1>Your wall, <em>set free.</em></h1>
-    <p class="lede">FreeBirdWall keeps everything your FlightWall mini already does, <b>needs no subscription</b>, and adds a dashboard on your phone, flight progress bars, live weather, your own trips, stats and games.</p>
-    <div class="cta">
-      <a class="btn" href="install/">Install over USB</a>
-      <a class="btn ghost" href="install/#demo">Try the installer on a pretend wall</a>
-    </div>
-    <p class="fine">The installer needs Chrome or Edge on a computer. On your phone now? Send yourself this page.</p>
-    <ul class="facts">
-      <li>Free &amp; open source</li>
-      <li>No subscription</li>
-      <li>About 15 minutes</li>
-      <li>Go back any time</li>
-    </ul>
-
-    <figure class="wall">
-      <div class="screen">
-        <img src="images/wall-progress.jpg" width="960" height="480" alt="The wall showing a Delta flight from Atlanta to Kennedy, with a green progress bar about two thirds full along the bottom">
-        <img src="images/wall-tracked-american.png" width="1280" height="640" alt="The wall following a tracked American flight from Charlotte to Palm Beach: departed 35 minutes ago, arriving in 1 hour 10 minutes" loading="lazy">
-        <img src="images/wall-weather-simple.jpg" width="1280" height="640" alt="The wall showing the weather at New York JFK: a cloud, 46 degrees Fahrenheit, marginal VFR" loading="lazy">
-        <img src="images/wall-clock.png" width="1280" height="640" alt="The wall showing the date and time when no planes are overhead" loading="lazy">
-      </div>
-      <figcaption>Flights overhead · a flight you follow · the weather or the clock when the sky is quiet</figcaption>
-    </figure>
-  </div>
+<div class="wrap hero">
+<p class="eyebrow" data-en="Carlos Correia's fork · FlightWall mini" data-pt="Fork de Carlos Correia · FlightWall mini">Carlos Correia's fork · FlightWall mini</p>
+<h1 data-en="Planes overhead, <em>your home</em> on the wall." data-pt="Aviões lá fora, <em>a sua casa</em> na parede.">Planes overhead, <em>your home</em> on the wall.</h1>
+<p class="lede" data-en="<b>FreeBirdWall HA</b> builds on MrSco's FreeBirdWall firmware and adds Home Assistant boards, a YouTube subscriber counter, MQTT discovery, a full retro games console and its own signed OTA updates." data-pt="<b>FreeBirdWall HA</b> parte do firmware FreeBirdWall do MrSco e acrescenta quadros do Home Assistant, contador de subscritores do YouTube, descoberta MQTT, uma consola retro completa e atualizações OTA assinadas próprias."><b>FreeBirdWall HA</b> builds on MrSco's FreeBirdWall firmware and adds Home Assistant boards, a YouTube subscriber counter, MQTT discovery, a full retro games console and its own signed OTA updates.</p>
+<div class="cta">
+<a class="btn" href="install/" data-en="Install this fork" data-pt="Instalar este fork">Install this fork</a>
+<a class="btn ghost" href="https://github.com/Mafarricos/freebirdwall-ha" data-en="View the repository" data-pt="Ver o repositório">View the repository</a>
+</div>
+<p class="fine"><span data-en="Current fork firmware in the installer and OTA:" data-pt="Firmware atual do fork no instalador e no OTA:">Current fork firmware in the installer and OTA:</span> <span class="version">2026.12.29-1449·a274971</span></p>
+<figure class="wall"><img src="images/wall.jpg" alt="FlightWall mini LED panel showing a flight">
+<figcaption data-en="The FlightWall mini running FreeBirdWall. Validated on a real panel; signed OTA updates arrive from this site." data-pt="O FlightWall mini a correr o FreeBirdWall. Validado num painel real; as atualizações OTA assinadas chegam deste site.">The FlightWall mini running FreeBirdWall. Validated on a real panel; signed OTA updates arrive from this site.</figcaption></figure>
 </div>
 
-<section id="features">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="eyebrow">What you get</p>
-      <h2>Change anything from the couch.</h2>
-      <p>The dashboard lives on the wall itself. Open it from any phone or computer on your Wi-Fi: no app to install, no account to make.</p>
-    </div>
-
-    <div class="row reveal">
-      <div class="copy">
-        <p class="eyebrow">Live preview</p>
-        <h3>See it before you save it.</h3>
-        <p>Every display setting opens with a live picture of the wall, drawn by the wall's own code. Change the layout, the title or the units and the picture changes at once, with <b>your wall's real flights</b>.</p>
-        <p>Set brightness and sleep hours, and rename airports the way you say them: "Kennedy", not "John F Kennedy Intl".</p>
-      </div>
-      <div class="art"><div class="phone"><img src="images/dashboard-display.jpg" width="780" height="1688" loading="lazy" alt="The dashboard's Display tab with a live preview of the wall above the flight card settings"></div></div>
-    </div>
-
-    <div class="row flip reveal">
-      <div class="copy">
-        <p class="eyebrow">Areas on a map</p>
-        <h3>Point at the sky you care about.</h3>
-        <p>Your watch areas are circles on a map. Search for a place or tap to drop one, drag its pin to move it, and set its size with a slider. Up to five areas, each with its own altitude range.</p>
-        <p>No more typing coordinates, though you still can.</p>
-      </div>
-      <div class="art"><div class="phone"><img src="images/dashboard-flights.jpg" width="780" height="1688" loading="lazy" alt="Two watch areas, JFK and LaGuardia, drawn as circles on a map of New York"></div></div>
-    </div>
-
-    <div class="row reveal">
-      <div class="copy">
-        <p class="eyebrow">Progress bars</p>
-        <h3>How far along is that flight?</h3>
-        <p>Turn on <b>Progress bar</b> and every flight shows how far it is between its two airports, along the bottom of the wall. One glance tells you whether it just took off or is nearly home.</p>
-      </div>
-      <div class="art"><div class="shot"><img src="images/wall-progress.jpg" width="960" height="480" loading="lazy" alt="A Delta flight from Atlanta to Kennedy with a progress bar about two thirds full"></div></div>
-    </div>
-
-    <div class="row flip reveal">
-      <div class="copy">
-        <p class="eyebrow">Your flight card</p>
-        <h3>Tap a line, choose what it says.</h3>
-        <p>Tap any line on the live preview and pick what goes there: airline, route, aircraft, origin, destination, altitude, speed, heading or climb rate. The picture changes as you choose.</p>
-        <p>Show the <b>flight number</b> instead of the callsign, altitudes as <b>flight levels</b>, compact number styles, and keep each flight up for as long as 30 seconds.</p>
-      </div>
-      <div class="art"><div class="phone"><img src="images/dashboard-lines.jpg" width="780" height="1688" loading="lazy" alt="The live preview with its third line outlined, and the choices for what that line shows listed below"></div></div>
-    </div>
-
-    <div class="row reveal">
-      <div class="copy">
-        <p class="eyebrow">Weather</p>
-        <h3>When the sky is quiet, the weather.</h3>
-        <p>Live airport weather from the station nearest you, or one you choose. Pick a <b>big temperature</b>, a <b>summary</b> of wind, visibility, ceiling and temperature, or the <b>raw METAR</b> for pilots, in the units you like.</p>
-        <p>It can also take a turn <b>between flights</b>, alongside the clock, so busy skies still show it. It works on the free flight data too.</p>
-      </div>
-      <div class="art">
-        <div class="stack">
-          <figure class="shot"><img src="images/wall-weather-simple.jpg" width="1280" height="640" loading="lazy" alt="Simple weather on the wall: a cloud, the time, 46 degrees Fahrenheit, New York JFK, marginal VFR"></figure>
-          <div class="pair">
-            <figure class="shot"><img src="images/wall-weather-summary.jpg" width="1280" height="640" loading="lazy" alt="Summary weather on the wall: wind 310 degrees at 12 knots, visibility 6 miles, ceiling 1,800 feet, 46 degrees"><figcaption>Summary</figcaption></figure>
-            <figure class="shot"><img src="images/wall-weather-metar.jpg" width="1280" height="640" loading="lazy" alt="The raw METAR report for JFK on the wall"><figcaption>Raw METAR</figcaption></figure>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="row flip reveal">
-      <div class="copy">
-        <p class="eyebrow">Sync &amp; tracked flights</p>
-        <h3>Your trips, on the wall at home.</h3>
-        <p>Add your flights or import a calendar file from a crew or calendar app. The wall counts down to departure, follows the plane while it is in the air, and shows what comes next, with a one-line message for the people at home.</p>
-        <p>You can also follow any flight wherever it is, with real times when you add a FlightAware key.</p>
-      </div>
-      <div class="art"><div class="phone"><img src="images/dashboard-sync.jpg" width="780" height="1688" loading="lazy" alt="The dashboard's Sync tab: add a flight, import a calendar file, and a message for home"></div></div>
-    </div>
-  </div>
-</section>
-
-<section id="stats" class="band">
-  <div class="wrap">
-    <div class="head center reveal">
-      <p class="eyebrow">Analytics &amp; stats</p>
-      <h2>Everything your wall has seen.</h2>
-      <p>Computed right on the wall. No cloud account, no subscription. Switch between today, this week and the last 30 days with one tap.</p>
-    </div>
-    <div class="trio reveal">
-      <figure>
-        <div class="phone"><img src="images/dashboard-stats.jpg" width="390" height="844" loading="lazy" alt="A heat map of flight paths glowing across JFK and LaGuardia"></div>
-        <figcaption><b>Flight-path heat map</b><span>Every aircraft position paints glowing corridors across your watch areas.</span></figcaption>
-      </figure>
-      <figure>
-        <div class="phone"><img src="images/dashboard-stats-rare.jpg" width="390" height="844" loading="lazy" alt="Traffic numbers and rare aircraft badges, including a Beluga, an A380 and a 747-8"></div>
-        <figcaption><b>Rare aircraft badges</b><span>The wall spots one-of-a-kind, very rare and notable aircraft for you.</span></figcaption>
-      </figure>
-      <figure>
-        <div class="phone"><img src="images/dashboard-stats-airports.jpg" width="390" height="844" loading="lazy" alt="Top arrival airports with distances and share bars"></div>
-        <figcaption><b>Airports, aircraft, airlines</b><span>Where they come from, where they go, and what flies over most.</span></figcaption>
-      </figure>
-    </div>
-
-    <div class="row sub reveal">
-      <div class="copy">
-        <p class="eyebrow">Explore anywhere</p>
-        <h3>Curious about Heathrow tonight?</h3>
-        <p>Search any city or airport in the world and watch its live traffic and flight trails build up on the map. Like what you see? <b>Add to wall</b> turns it into one of your watch areas.</p>
-        <p>You can switch between your areas and resize them right here, too.</p>
-      </div>
-      <div class="art"><div class="phone"><img src="images/dashboard-explore.jpg" width="780" height="1688" loading="lazy" alt="The Stats tab exploring Heathrow Airport: six live aircraft and their trails on a map of London, with an Add to wall button"></div></div>
-    </div>
-
-    <div class="row flip reveal">
-      <div class="copy">
-        <p class="eyebrow">Share cards</p>
-        <h3>Show it off, not where you live.</h3>
-        <p>Every Stats card has a <b>Share</b> button that makes a tidy picture for your group chat. The cards never print your area's name or a map of it, only the shape of your sky.</p>
-        <p>Today and this week are compared with yesterday and the week before, and only when the wall has watched long enough for the comparison to be fair.</p>
-      </div>
-      <div class="art">
-        <div class="stack">
-          <img class="card-img" src="images/stats-share-map.jpg" width="1080" height="1160" loading="lazy" alt="A share card titled Flight paths: glowing corridors on a plain grid with no place names, 94 flights, 5 days of data">
-          <img class="card-img" src="images/stats-share-traffic.jpg" width="1080" height="760" loading="lazy" alt="A share card titled Traffic summary: 94 flights, down 10 percent on yesterday, 73 percent of routes known, 10 hours watched, 4 rare aircraft spotted">
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="games">
-  <div class="wrap">
-    <div class="row reveal">
-      <div class="copy">
-        <p class="eyebrow">Games</p>
-        <h3>It is also a little arcade.</h3>
-        <p>Play <b>Pong</b> and <b>Breakout</b> on the LEDs with your phone as the controller. Two phones can play Pong against each other, or one can take on the computer.</p>
-        <p>Guests scan a code on the wall and join, no sign-in needed. When nobody has played for a minute, the wall goes back to showing flights.</p>
-      </div>
-      <div class="art"><div class="shot"><video src="videos/freebirdwall-demo.mp4" controls muted playsinline preload="metadata" aria-label="A 38 second demo: a flight on the wall, then Breakout and Pong played from a phone"></video></div></div>
-    </div>
-  </div>
-</section>
-
-<section id="more" class="band">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="eyebrow">And the rest</p>
-      <h2>The small things add up.</h2>
-    </div>
-    <div class="grid reveal">
-      <div><span class="code">DATA</span><h3>Free flight data</h3><p>Use the community services adsb.fi and adsbdb instead of the FlightWall service, if you like.</p></div>
-      <div><span class="code">CLK</span><h3>Clocks your way</h3><p>12 or 24 hours, up to two extra cities, and a turn between flights if you like.</p></div>
-      <div><span class="code">TXT</span><h3>Names that fit</h3><p>Long airline and airport names are shortened, and scroll if they are still too long.</p></div>
-      <div><span class="code">ACFT</span><h3>Aircraft silhouettes</h3><p>When an airline has no logo, the wall draws the aircraft instead, by exact type where it can.</p></div>
-      <div><span class="code">APP</span><h3>The FlightWall app still works</h3><p>Settings you change in the app reach the wall too. Turn that off whenever you like.</p></div>
-      <div><span class="code">LOGO</span><h3>Logos kept current</h3><p>The wall keeps the maker's airline logos and icons up to date from their own signed updates.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="safe">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="eyebrow">Built to be undone</p>
-      <h2>Careful with your wall.</h2>
-      <p>Trying new firmware should not feel like a gamble. This is what stands between you and a bad day.</p>
-    </div>
-    <div class="safe reveal">
-      <div><h3>The original firmware stays</h3><p>FreeBirdWall is written next to the original, not over it. Going back only changes which one starts.</p></div>
-      <div><h3>A full backup first</h3><p>The installer saves a complete copy of your wall to your computer and checks it before it changes anything.</p></div>
-      <div><h3>It checks the board</h3><p>The installer only continues on the exact hardware this firmware was made for. If anything differs it stops, untouched.</p></div>
-      <div><h3>Your data stays home</h3><p>The dashboard runs on the wall, on your Wi-Fi. The one exception: your phone loads the map from OpenStreetMap.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="install" class="band">
-  <div class="wrap">
-    <div class="head reveal">
-      <p class="eyebrow">Install</p>
-      <h2>One cable, one web page, about 15 minutes.</h2>
-      <p>Nothing to download. The installer runs in your browser and talks to the wall over USB; nothing is sent anywhere.</p>
-    </div>
-    <ol class="steps reveal">
-      <li><h3>Open the back</h3><p>Leave the wall on power. Plug a USB-C data cable into the small blue controller board, and into your computer.</p></li>
-      <li><h3>Run the installer</h3><p>It checks the board, saves a backup, installs FreeBirdWall and watches the wall start. Your Wi-Fi and settings stay.</p></li>
-      <li><h3>Scan the code</h3><p>The wall shows a QR code with its address. Scan it with your phone and the dashboard opens.</p></li>
-    </ol>
-    <p class="need reveal"><b>You need:</b> a FlightWall mini already set up with the FlightWall app, a computer with Chrome or Edge, a USB-C <b>data</b> cable (some only charge), and a small screwdriver.</p>
-    <div class="install-cta reveal">
-      <a class="btn" href="install/">Open the installer</a>
-      <a class="btn ghost" href="https://github.com/MrSco/freebirdwall#install-it">Read the full guide</a>
-      <a class="btn ghost" href="freebirdwall-installer.html" download>Save it for offline</a>
-    </div>
-  </div>
-</section>
-
-<section id="faq">
-  <div class="wrap">
-    <div class="head center reveal">
-      <p class="eyebrow">Questions</p>
-      <h2>Before you open the back.</h2>
-    </div>
-    <div class="faq reveal">
-      <details><summary>Is this made by FlightWall?</summary><p>No. FreeBirdWall is not made by or connected with the makers of FlightWall. FlightWall is their name; it is used here only to say which hardware this runs on.</p></details>
-      <details><summary>What does it cost?</summary><p>Nothing. It is free, MIT-licensed and open source, and it needs no subscription. Some optional extras, like real times for tracked flights, use your own FlightAware key.</p></details>
-      <details><summary>Can I go back to the original firmware?</summary><p>Yes, at any time. The original stays on the wall next to FreeBirdWall. Plug in the cable, open the installer and choose to start the vendor firmware again, or restore the backup from your first install.</p></details>
-      <details><summary>Which walls does it work on?</summary><p>The FlightWall mini. The installer checks the chip, its memory and its layout first, and stops before changing anything if your wall has different hardware.</p></details>
-      <details><summary>Can I install it from my phone?</summary><p>No. The install needs Chrome or Edge on a Windows, Mac, Linux or ChromeOS computer, because phones, Safari and Firefox cannot talk to the wall over USB. After that, everything happens on your phone.</p></details>
-      <details><summary>How do I update later?</summary><p>Plug in the cable and open the installer again; it always carries the newest version. It keeps your settings and sign-ins.</p></details>
-      <details><summary>Something went wrong. Now what?</summary><p>The <a href="https://github.com/MrSco/freebirdwall#if-something-goes-wrong">troubleshooting guide</a> covers cables, connection trouble and a wall that will not start. If the firmware ever fails three times in a row, it starts in a safe mode so the installer can put things right.</p></details>
-    </div>
-  </div>
-</section>
-
-<div class="final">
-  <div class="wrap reveal">
-    <h2>Ready when your wall is.</h2>
-    <p>Fifteen minutes from now it could be showing how far along that flight is.</p>
-    <div class="cta">
-      <a class="btn" href="install/">Install over USB</a>
-      <a class="btn ghost" href="https://github.com/MrSco/freebirdwall">View the source on GitHub</a>
-    </div>
-  </div>
+<section><div class="wrap">
+<h2 data-en="What this fork adds" data-pt="O que este fork acrescenta">What this fork adds</h2>
+<p class="sub" data-en="Everything the original already does — dashboard, weather, stats, flight data — plus the layer below. Implementation shared by Carlos Correia, Neo and Jarvis." data-pt="Tudo o que o original já faz — painel de controlo, meteorologia, estatísticas, dados de voos — mais a camada abaixo. Implementação partilhada por Carlos Correia, Neo e Jarvis.">Everything the original already does — dashboard, weather, stats, flight data — plus the layer below. Implementation shared by Carlos Correia, Neo and Jarvis.</p>
+<div class="grid">
+<article class="card"><h3>Home Assistant</h3><p data-en="Energia, Jardim and Máquinas boards between flights, with a clock header, month-and-day date and costs shown as 0.00 €. Dedicated HA tab in the dashboard." data-pt="Quadros Energia, Jardim e Máquinas entre voos, com relógio no topo, data em mês e dia e custos como 0.00 €. Separador HA dedicado no painel de controlo.">Energia, Jardim and Máquinas boards between flights, with a clock header, month-and-day date and costs shown as 0.00 €. Dedicated HA tab in the dashboard.</p></article>
+<article class="card"><h3>YouTube</h3><p data-en="A subscriber counter board from the YouTube Data API, configured in its own dashboard tab." data-pt="Um quadro com o contador de subscritores a partir da YouTube Data API, configurado no seu próprio separador.">A subscriber counter board from the YouTube Data API, configured in its own dashboard tab.</p></article>
+<article class="card"><h3 data-en="The wall in Home Assistant" data-pt="A parede no Home Assistant">The wall in Home Assistant</h3><p data-en="MQTT discovery: brightness, dwell, quiet-sky groups and message, board switches — including the Rickroll switch — auto-update and sensors, straight from HA." data-pt="Descoberta MQTT: brilho, permanência, grupos e mensagem do céu calmo, interruptores dos quadros — incluindo o do Rickroll — atualização automática e sensores, direto do HA.">MQTT discovery: brightness, dwell, quiet-sky groups and message, board switches — including the Rickroll switch — auto-update and sensors, straight from HA.</p></article>
+<article class="card"><h3 data-en="When the sky is quiet" data-pt="Quando o céu está calmo">When the sky is quiet</h3><p data-en="Configurable quiet rotation: HA boards, YouTube, Matrix rain, clock, weather, an editable message, dots and Rickroll — each group switchable, nothing forced." data-pt="Rotação de céu calmo configurável: quadros HA, YouTube, chuva Matrix, relógio, meteorologia, mensagem editável, pontos e Rickroll — cada grupo ligável, nada forçado.">Configurable quiet rotation: HA boards, YouTube, Matrix rain, clock, weather, an editable message, dots and Rickroll — each group switchable, nothing forced.</p></article>
+<article class="card"><h3 data-en="Retro games console" data-pt="Consola de jogos retro">Retro games console</h3><p data-en="18 games: Pac-Man, Space Invaders, Frogger, Asteroids, Bomberman, Sokoban, 2048, Centipede, Minesweeper, Boulder Dash, Missile Command, Galaga, Tetris, Snake, Pong, Prince of Persia, Breakout and Lode Runner, played from your phone." data-pt="18 jogos: Pac-Man, Space Invaders, Frogger, Asteroids, Bomberman, Sokoban, 2048, Centipede, Minesweeper, Boulder Dash, Missile Command, Galaga, Tetris, Snake, Pong, Prince of Persia, Breakout e Lode Runner, jogados a partir do telemóvel.">18 games: Pac-Man, Space Invaders, Frogger, Asteroids, Bomberman, Sokoban, 2048, Centipede, Minesweeper, Boulder Dash, Missile Command, Galaga, Tetris, Snake, Pong, Prince of Persia, Breakout and Lode Runner, played from your phone.</p></article>
+<article class="card"><h3 data-en="Wall UI &amp; updates" data-pt="Interface da parede e atualizações">Wall UI &amp; updates</h3><p data-en="12 entity slots per HA board, Wi-Fi update from the wall, a visible build-id so you always know what is installed, memory optimisations, MQTT/Stats fixes and this fork's own signed OTA." data-pt="12 posições de entidades por quadro HA, atualização Wi-Fi a partir da parede, build-id visível para saber sempre o que está instalado, otimizações de memória, correções MQTT/Estatísticas e OTA assinado próprio deste fork.">12 entity slots per HA board, Wi-Fi update from the wall, a visible build-id so you always know what is installed, memory optimisations, MQTT/Stats fixes and this fork's own signed OTA.</p></article>
 </div>
+</div></section>
+
+<section><div class="wrap"><div class="about">
+<h2 data-en="About the author" data-pt="Sobre o autor">About the author</h2>
+<p data-en="Hi, I'm <b>Carlos Correia</b> — tech enthusiast and developer, passionate about smart home, Home Assistant and the Android TV / Google TV ecosystem, which I've recommended to friends, family and the community for years. This fork exists because I wanted my FlightWall mini to show more than the planes overhead: my home, and my channel." data-pt="Olá, sou o <b>Carlos Correia</b> — entusiasta de tecnologia e programador, apaixonado por smart home, Home Assistant e pelo ecossistema Android TV / Google TV, que recomendo a amigos, família e à comunidade há anos. Este fork existe porque queria que o meu FlightWall mini mostrasse mais do que os aviões lá fora: a minha casa, e o meu canal.">Hi, I'm <b>Carlos Correia</b> — tech enthusiast and developer, passionate about smart home, Home Assistant and the Android TV / Google TV ecosystem, which I've recommended to friends, family and the community for years. This fork exists because I wanted my FlightWall mini to show more than the planes overhead: my home, and my channel.</p>
+<p style="margin-top:14px">📺 <a href="https://www.youtube.com/@Carlos___Correia">@Carlos___Correia</a> · ⭐ <a href="https://github.com/Mafarricos/freebirdwall-ha" data-en="Star the repository" data-pt="Deixe uma estrela no repositório">Star the repository</a></p>
+</div></div></section>
+
+<section><div class="wrap"><div class="credit">
+<h2 data-en="Credit where it's due" data-pt="Crédito a quem o merece">Credit where it's due</h2>
+<p data-en="FreeBirdWall HA is a fork of <a href='https://github.com/MrSco/freebirdwall'>FreeBirdWall by MrSco</a> (<a href='https://mrsco.github.io/freebirdwall/'>original website</a>). All credit for the original firmware, installer, dashboard, games, weather, analytics and the signed OTA mechanism goes to MrSco and the FreeBirdWall contributors. This fork adds the Home Assistant / YouTube layer and its own update identity on top, and stays MIT-licensed like the original." data-pt="O FreeBirdWall HA é um fork do <a href='https://github.com/MrSco/freebirdwall'>FreeBirdWall do MrSco</a> (<a href='https://mrsco.github.io/freebirdwall/'>site original</a>). Todo o mérito pelo firmware original, instalador, painel de controlo, jogos, meteorologia, estatísticas e mecanismo de OTA assinado vai para o MrSco e os contribuidores do FreeBirdWall. Este fork acrescenta a camada Home Assistant / YouTube e a sua própria identidade de atualização, e mantém a licença MIT do original.">FreeBirdWall HA is a fork of <a href="https://github.com/MrSco/freebirdwall">FreeBirdWall by MrSco</a> (<a href="https://mrsco.github.io/freebirdwall/">original website</a>). All credit for the original firmware, installer, dashboard, games, weather, analytics and the signed OTA mechanism goes to MrSco and the FreeBirdWall contributors. This fork adds the Home Assistant / YouTube layer and its own update identity on top, and stays MIT-licensed like the original.</p>
+</div></div></section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <p>FreeBirdWall is not made by or affiliated with the makers of FlightWall. MIT-licensed; third-party code keeps its own licence.</p>
-    <nav aria-label="Footer">
-      <a href="install/">Installer</a>
-      <a href="https://github.com/MrSco/freebirdwall">GitHub</a>
-      <a href="https://github.com/MrSco/freebirdwall#readme">Guide</a>
-      <a href="https://github.com/MrSco/freebirdwall/issues">Report a problem</a>
-    </nav>
-  </div>
-</footer>
+<footer><div class="wrap">
+<a href="install/" data-en="Installer" data-pt="Instalador">Installer</a> ·
+<a href="https://github.com/Mafarricos/freebirdwall-ha">GitHub</a> ·
+<a href="https://github.com/Mafarricos/freebirdwall-ha/issues">Issues</a> ·
+<a href="firmware/latest.json" data-en="OTA manifest" data-pt="Manifesto OTA">OTA manifest</a> ·
+<a href="https://www.youtube.com/@Carlos___Correia">YouTube</a>
+<p style="margin-top:10px" data-en="FreeBirdWall HA by Carlos Correia, built on FreeBirdWall by MrSco (MIT)." data-pt="FreeBirdWall HA de Carlos Correia, construído sobre o FreeBirdWall do MrSco (MIT).">FreeBirdWall HA by Carlos Correia, built on FreeBirdWall by MrSco (MIT).</p>
+</div></footer>
 
 <script>
-// Old links to the installer's demo pointed at this address.
-if (location.hash === '#demo') location.replace('install/#demo');
-
-var bar = document.querySelector('#progress i');
-function onScroll() {
-  var max = document.documentElement.scrollHeight - innerHeight;
-  bar.style.width = (max > 0 ? Math.min(100, scrollY / max * 100) : 0) + '%';
+function setLang(lang){
+  document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en';
+  document.querySelectorAll('[data-en]').forEach(function(el){
+    el.innerHTML = el.getAttribute(lang === 'pt' ? 'data-pt' : 'data-en');
+  });
+  document.getElementById('btn-en').setAttribute('aria-pressed', lang === 'en');
+  document.getElementById('btn-pt').setAttribute('aria-pressed', lang === 'pt');
+  try{ localStorage.setItem('fbw-ha-lang', lang); }catch(e){}
 }
-addEventListener('scroll', onScroll, { passive: true });
-addEventListener('resize', onScroll);
-onScroll();
-
-var items = document.querySelectorAll('.reveal');
-if ('IntersectionObserver' in window) {
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
-  }, { rootMargin: '0px 0px -8% 0px' });
-  items.forEach(function (el) { io.observe(el); });
-} else {
-  items.forEach(function (el) { el.classList.add('in'); });
-}
+(function(){
+  var saved = null;
+  try{ saved = localStorage.getItem('fbw-ha-lang'); }catch(e){}
+  if(saved === 'pt') setLang('pt');
+})();
 </script>
 </body>
 </html>

@@ -1,28 +1,33 @@
-# FreeBirdWall
+# FreeBirdWall HA
 
 Português (pt-PT) · [English](README.md)
 
-> **Este repositório (`freebirdwall-ha`) é um fork do [FreeBirdWall](https://github.com/MrSco/freebirdwall), de [MrSco](https://github.com/MrSco)** — firmware gratuito para o painel LED FlightWall mini. Todo o mérito pelo firmware original, pelo instalador, pelo painel de controlo, pelos jogos, pela meteorologia, pelas estatísticas e pelo mecanismo de OTA assinado vai para o MrSco e para os contribuidores do FreeBirdWall; este fork apenas acrescenta, por cima, a camada Home Assistant / YouTube e a sua própria identidade de atualização. O projeto original está em <https://github.com/MrSco/freebirdwall> (site: <https://mrsco.github.io/freebirdwall/>) e continua sob licença MIT, tal como este fork (ver `LICENSE`).
+> **Este repositório (`freebirdwall-ha`) é um fork do [FreeBirdWall](https://github.com/MrSco/freebirdwall), de [MrSco](https://github.com/MrSco)** — firmware gratuito para o painel LED FlightWall mini. Todo o mérito pelo firmware original, pelo instalador, pelo painel de controlo, pelos jogos, pela meteorologia, pelas estatísticas e pelo mecanismo de OTA assinado vai para o MrSco e para os contribuidores do FreeBirdWall; este fork acrescenta, por cima, a camada Home Assistant / YouTube, uma rotação de céu calmo configurável, uma consola de jogos retro completa, trabalho de interface da parede e de memória, e o seu próprio instalador e identidade de atualização. A implementação das alterações do fork é partilhada por Carlos Correia, Neo e Jarvis. O projeto original está em <https://github.com/MrSco/freebirdwall> (site: <https://mrsco.github.io/freebirdwall/>) e continua sob licença MIT, tal como este fork (ver `LICENSE`).
 
 ## O que este fork acrescenta
 
-- **Quadros do Home Assistant** no painel — **Energia**, **Jardim** e **Máquinas** (6 entidades cada), alimentados por consultas periódicas ao Home Assistant, a alternar entre voos. Ver [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
+- **Quadros do Home Assistant** no painel — **Energia**, **Jardim** e **Máquinas** (12 posições de entidades cada), alimentados por consultas periódicas ao Home Assistant, a alternar entre voos, com relógio no topo, data em mês e dia e custos como `0.00 €`. Ver [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
 - **Um quadro com o contador de subscritores do YouTube**, a partir da YouTube Data API.
-- **O painel como dispositivo do Home Assistant** — descoberta MQTT (desligada até ser configurado um broker no painel de controlo): brilho, tempo de permanência, caixas de verificação/mensagem de céu calmo, interruptores dos quadros e atualização automática a partir do HA, além de sensores de ecrã/voo mais próximo/jogo/firmware. Os conteúdos dos quadros ficam no painel de controlo do painel. Ver [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
+- **O painel como dispositivo do Home Assistant** — descoberta MQTT (desligada até ser configurado um broker no painel de controlo): brilho, tempo de permanência, caixas de verificação/mensagem de céu calmo, interruptores dos quadros incluindo o **interruptor do Rickroll** e atualização automática a partir do HA, além de sensores de ecrã/voo mais próximo/jogo/firmware. Os conteúdos dos quadros ficam no painel de controlo do painel. Ver [`runtime/firmware/HA.md`](runtime/firmware/HA.md).
 - **Separadores dedicados ao Home Assistant e ao YouTube** no menu do painel de controlo HTTP (ao lado de Ecrã, Relógio, Voos, …) para configurar o URL/token do HA, as entidades dos quadros e o canal/chave do YouTube.
+- **Rotação «quando o céu está calmo» configurável** — quadros HA, YouTube, chuva Matrix, relógio, meteorologia, mensagem editável, pontos e Rickroll, cada grupo ligável a partir do painel de controlo e do Home Assistant, sem nenhum grupo forçado.
+- **Uma consola de jogos retro completa** sobre os jogos originais: Pac-Man, Space Invaders, Frogger, Asteroids, Bomberman, Sokoban, 2048, Centipede, Minesweeper, Boulder Dash, Missile Command e Galaga, mais revisões a Tetris, Snake, Pong e Prince of Persia — 18 jogos no total com os originais Breakout e Lode Runner — com controlos no telemóvel por cima do jogo.
+- **Interface da parede** — 12 posições de entidades por quadro HA, atualização Wi-Fi a partir da própria parede e build-id visível, para a versão instalada nunca ser um palpite.
+- **Otimizações de memória e correções MQTT/Estatísticas**, sobre as correções de auditoria abaixo, para a consola, os quadros HA e as estatísticas caberem no heap do painel.
+- **O seu próprio instalador** em <https://mafarricos.github.io/freebirdwall-ha/install/> — instala o firmware **deste fork** (atualmente `2026.12.29-1449·a274971`), não o original. A mesma página está em `docs/freebirdwall-installer.html` neste repositório, para guardar e usar sem ligação.
 - **As suas próprias atualizações OTA assinadas**, servidas a partir de <https://mafarricos.github.io/freebirdwall-ha/firmware/latest.json> (GitHub Pages, `main`/`docs`), assinadas com a chave deste fork — **não** recebe atualizações do projeto original e `auto_update` está desligado por predefinição. Ver [`runtime/firmware/UPDATES.md`](runtime/firmware/UPDATES.md) («OTA próprio deste fork»).
 - **Correções de auditoria (2026-12-26):** tamanhos de resposta do HA/YouTube limitados em vez de um buffer fixo de 16 KiB, proteção de profundidade JSON antes da análise, higienização da configuração em NVS, prazos totais de pedido com espera progressiva, deteção de dados desatualizados por quadro e formatação de números que trata `nan`/`inf` como indisponível.
-- **CI no GitHub Actions** (`.github/workflows/ci.yml`): testes no anfitrião mais uma compilação completa do firmware *keepable* com ESP-IDF v4.4.7 em cada pull request e em cada push para `main`.
+- **CI no GitHub Actions** (`.github/workflows/ci.yml`): o teste no anfitrião do formato HA, verificações de compilação Python e sintaxe JS do painel de controlo, mais uma compilação completa do firmware *keepable* com ESP-IDF v4.4.7 em cada pull request e em cada push para `main`.
 
-Estado: os quadros do HA/YouTube compilam e passam nos testes no anfitrião e no CI, mas **ainda não foram validados num painel real**; os valores predefinidos das entidades em `main/ha_config.cpp` são os de uma casa, não uma predefinição de produto. A primeira instalação do firmware deste fork é manual (carregamento a partir do computador ou por USB); a partir daí, o OTA assinado assume o processo assim que for publicada uma versão.
+Estado: validado num painel real — instalado pela primeira vez a 2026-12-26 e atualizado pelo OTA assinado deste fork (com a atualização automática ligada nesse painel) para `2026.12.29-1449·a274971` a 2026-12-29. Os valores predefinidos das entidades em `main/ha_config.cpp` são os de uma casa, não uma predefinição de produto; configure os seus quadros no painel de controlo. Instale com o instalador deste fork acima; a partir daí, o OTA assinado assume o processo.
 
-Tudo o que se segue é a documentação original do FreeBirdWall, mantida tal como está — note que a ligação do seu instalador instala o firmware **original**, não o deste fork.
+A documentação abaixo começou como a documentação original do FreeBirdWall e mantém-se onde ainda se aplica; as ligações de instalação e atualização apontam para este fork, e as ligações ao projeto original ficam só para crédito e referência.
 
 ---
 
 <img src="docs/images/wall.jpg" alt="Um FlightWall mini a mostrar um voo da JetBlue de Fort Lauderdale para Raleigh-Durham" width="640">
 
-[Site](https://mrsco.github.io/freebirdwall/) · [Instalar](#instalar) · [Painel de controlo](#utilizar-o-painel-de-controlo) · [Meteorologia e o seu cartão de voo](#meteorologia-e-o-seu-cartão-de-voo) · [Estatísticas](#análises-e-estatísticas) · [Jogos](#jogar-no-painel) · [Cópia de segurança das estatísticas](#fazer-cópia-de-segurança-das-suas-estatísticas-opcional) · [Voltar atrás](#voltar-atrás) · [Resolução de problemas](#se-algo-correr-mal)
+[Site](https://mafarricos.github.io/freebirdwall-ha/) · [Instalar](#instalar) · [Painel de controlo](#utilizar-o-painel-de-controlo) · [Meteorologia e o seu cartão de voo](#meteorologia-e-o-seu-cartão-de-voo) · [Estatísticas](#análises-e-estatísticas) · [Jogos](#jogar-no-painel) · [Cópia de segurança das estatísticas](#fazer-cópia-de-segurança-das-suas-estatísticas-opcional) · [Voltar atrás](#voltar-atrás) · [Resolução de problemas](#se-algo-correr-mal)
 
 **FreeBirdWall** é firmware gratuito para o **FlightWall mini**, o painel LED que mostra os aviões que voam por cima da sua casa. Mantém tudo o que o painel já faz, não precisa de subscrição e acrescenta:
 
@@ -54,7 +59,7 @@ Pode voltar ao firmware original a qualquer momento: ele fica no painel, ao lado
 
 ### 1. Abrir o instalador
 
-Abra **[https://mrsco.github.io/freebirdwall/install/](https://mrsco.github.io/freebirdwall/install/)** no Chrome ou no Edge, num computador. Não é preciso instalar nada e nada é enviado para lado nenhum: o instalador corre na página e fala com o painel através do cabo USB. (Sem ligação? Guarde essa página, ou `freebirdwall-installer.html` da página de Releases, e abra antes o ficheiro.)
+Abra **[https://mafarricos.github.io/freebirdwall-ha/install/](https://mafarricos.github.io/freebirdwall-ha/install/)** — o instalador deste fork, atualmente com o firmware `2026.12.29-1449·a274971` no Chrome ou no Edge, num computador. Não é preciso instalar nada e nada é enviado para lado nenhum: o instalador corre na página e fala com o painel através do cabo USB. (Sem ligação? Guarde essa página, ou `docs/freebirdwall-installer.html` deste repositório, e abra antes o ficheiro.)
 
 ### 2. Ligar o painel ao computador
 
@@ -173,9 +178,9 @@ Abra o separador **Estatísticas** para ver tudo o que o seu painel vigiou — c
 
 ## Jogar no painel
 
-<a href="https://mrsco.github.io/freebirdwall/videos/freebirdwall-demo.mp4"><img src="docs/images/games-breakout.gif" alt="Breakout no painel, jogado arrastando um dedo num telemóvel" width="480"></a>
+<a href="https://mafarricos.github.io/freebirdwall-ha/videos/freebirdwall-demo.mp4"><img src="docs/images/games-breakout.gif" alt="Breakout no painel, jogado arrastando um dedo num telemóvel" width="480"></a>
 
-*[Veja a demonstração completa (38 s)](https://mrsco.github.io/freebirdwall/videos/freebirdwall-demo.mp4): um voo, depois Breakout e Pong.*
+*[Veja a demonstração completa (38 s)](https://mafarricos.github.io/freebirdwall-ha/videos/freebirdwall-demo.mp4): um voo, depois Breakout e Pong.*
 
 O painel também é uma pequena sala de jogos. O telemóvel é o comando: arraste para cima e para baixo no Pong, para a esquerda e para a direita no Breakout, ou toque nos botões grandes no Tetris, Snake, Prince of Persia e Lode Runner.
 
